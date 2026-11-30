@@ -76,7 +76,7 @@ export function DirectorHub() {
     if (!caps) return;
     const saved = pendingSubmission(CREATE_SERIES);
     setPending(saved); setName(text(saved?.body.name, ""));
-    setDefaults({ aspectRatio: text(saved?.body.aspectRatio, caps.aspectRatios[0]?.value ?? ""), style: text(saved?.body.style, caps.styles[0]?.value ?? ""), resolution: text(saved?.body.resolution, caps.resolutions.find(r => r.available)?.value ?? "") });
+    setDefaults({ aspectRatio: text(saved?.body.aspectRatio, caps.aspectRatios[0]?.value ?? ""), style: text(saved?.body.style, caps.styles[0]?.value ?? ""), resolution: text(saved?.body.resolution, (caps.resolutions.find(r => r.available && r.value === "1080p") ?? caps.resolutions.find(r => r.available))?.value ?? "") });
     setError(null); setCreating(true);
   };
   const create = async () => {

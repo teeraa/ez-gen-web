@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { ArrowRight, Check, Circle, ImageIcon, Lightbulb, LoaderCircle, Plus, Sparkles, Users, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import w from "@/components/workbench/workbench.module.css";
-import { active, errorMessage, type Capabilities, type Character, type Idea, type Project } from "@/lib/director-api";
+import { active, errorMessage, styleSampleUrl, type Capabilities, type Character, type Idea, type Project } from "@/lib/director-api";
 import { creativeApi, CreativeApiError } from "@/lib/creative-api";
 import { jobsApi } from "@/lib/api";
 import { useRefreshPolling } from "@/hooks/use-refresh-polling";
@@ -50,7 +50,7 @@ export function StepIdea({ project, capabilities: cap, characters, changeIdea, m
     </aside>
     <section className={st.stage} aria-label="ตัวอย่างเรื่อง"><div className={st.stageCenter}>
       <div className={st.fit}><div className={st.poster} style={{ aspectRatio: project.aspectRatio.replace(":", " / "), width: `min(100cqw, calc(100cqh * ${project.aspectRatio.replace(":", " / ")}), 980px)` }} aria-busy={coverBusy}>
-        <div className={st.posterArt}><ShotArt url={coverReady ? project.cover?.imageUrl : style?.sampleImageUrl} label={coverReady ? "ภาพปกเรื่อง" : `ภาพตัวอย่างสไตล์ ${style?.label ?? ""}`} onError={onMediaError} /></div>
+        <div className={st.posterArt}><ShotArt url={coverReady ? project.cover?.imageUrl : styleSampleUrl(style)} label={coverReady ? "ภาพปกเรื่อง" : `ภาพตัวอย่างสไตล์ ${style?.label ?? ""}`} onError={onMediaError} /></div>
         {coverBusy && <div className={d.skeleton} style={{ position: "absolute", inset: 0, borderRadius: 0, opacity: 0.85 }} />}<div className={st.posterShade} />
         <span className={st.posterSource}>{coverReady ? <><Sparkles aria-hidden />{project.cover?.source === "shot" ? "ภาพปกจาก shot" : "ภาพปกจาก AI"}</> : coverBusy ? <><LoaderCircle className="spin" aria-hidden />กำลังสร้างภาพปก {project.cover?.progress ?? 0}%</> : <><ImageIcon aria-hidden />ภาพตัวอย่างสไตล์ {style?.label}</>}</span>
         {!coverReady && cast.length > 0 && <div className={st.posterCast} aria-label="ตัวละคร">{cast.map(c => <span key={c.id} title={c.name} style={{ position: "relative" }}><ShotArt url={c.mediaUrl} label={c.name} onError={onCastMediaError} /></span>)}</div>}

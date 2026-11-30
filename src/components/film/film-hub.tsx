@@ -75,7 +75,7 @@ export function FilmHub() {
     setDefaults({
       aspectRatio: text(saved?.body.aspectRatio, caps.aspectRatios.find((r) => r.value === "16:9")?.value ?? caps.aspectRatios[0]?.value ?? ""),
       style: text(saved?.body.style, caps.styles[0]?.value ?? ""),
-      resolution: text(saved?.body.resolution, caps.resolutions.find((r) => r.available)?.value ?? ""),
+      resolution: text(saved?.body.resolution, (caps.resolutions.find((r) => r.available && r.value === "1080p") ?? caps.resolutions.find((r) => r.available))?.value ?? ""),
     });
     setShowSettings(false);
     setError(null);

@@ -2,9 +2,9 @@
 import { useState } from "react";
 import { Check, Pencil, Trash2, X } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
-import { errorMessage, type Capabilities } from "@/lib/director-api";
+import { errorMessage, styleSampleUrl, type Capabilities } from "@/lib/director-api";
 import { CreateModal } from "./modal";
-import { ShotArt } from "./shot-art";
+import { StyleArt } from "./shot-art";
 import d from "./director.module.css";
 
 export interface SeriesDefaults { aspectRatio: string; style: string; resolution: string }
@@ -12,7 +12,7 @@ export interface SeriesDefaults { aspectRatio: string; style: string; resolution
 export function SeriesFields({ caps, value, onChange, disabled }: { caps: Capabilities; value: SeriesDefaults; onChange: (next: SeriesDefaults) => void; disabled: boolean }) {
   return <>
     <fieldset className={d.group}><legend>ขนาดวิดีโอ</legend><div className={`${d.options} ${d.ratioOptions}`}>{caps.aspectRatios.map(r => <button key={r.value} type="button" className={d.option} aria-pressed={value.aspectRatio === r.value} disabled={disabled} onClick={() => onChange({ ...value, aspectRatio: r.value })}><span className={d.ratioShape} style={{ aspectRatio: r.value.replace(":", " / ") }} aria-hidden />{r.label}<small>{r.hint}</small></button>)}</div></fieldset>
-    <fieldset className={d.group}><legend>สไตล์ภาพ</legend><div className={`${d.options} ${d.styleOptions}`}>{caps.styles.map(s => <button key={s.value} type="button" className={d.option} aria-pressed={value.style === s.value} disabled={disabled} onClick={() => onChange({ ...value, style: s.value })}>{value.style === s.value && <span className={d.check}><Check aria-hidden /></span>}<span className={d.styleSwatch} style={{ position: "relative" }}><ShotArt url={s.sampleImageUrl} label={s.label} /></span>{s.label}<small>{s.hint}</small></button>)}</div></fieldset>
+    <fieldset className={d.group}><legend>สไตล์ภาพ</legend><div className={`${d.options} ${d.styleOptions}`}>{caps.styles.map(s => <button key={s.value} type="button" className={d.option} aria-pressed={value.style === s.value} disabled={disabled} onClick={() => onChange({ ...value, style: s.value })}>{value.style === s.value && <span className={d.check}><Check aria-hidden /></span>}<span className={d.styleSwatch} style={{ position: "relative" }}><StyleArt url={styleSampleUrl(s)} label={`ตัวอย่างสไตล์ ${s.label}`} /></span>{s.label}<small>{s.hint}</small></button>)}</div></fieldset>
     <fieldset className={d.group}><legend>ความคมชัด</legend><div className={d.segment}>{caps.resolutions.map(r => <button key={r.value} type="button" disabled={!r.available || disabled} aria-pressed={value.resolution === r.value} onClick={() => onChange({ ...value, resolution: r.value })}>{r.label}<small>{r.hint}{!r.available ? " · ยังไม่พร้อม" : ""}</small></button>)}</div></fieldset>
   </>;
 }

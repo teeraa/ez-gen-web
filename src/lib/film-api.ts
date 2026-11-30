@@ -2,6 +2,10 @@
 
 import { parseEnvelope } from "./api-envelope.ts";
 import type { CharacterVoice, CharacterVoiceInput } from "./voice-api.ts";
+/** "cut" opens a new scene; "angle" is a new camera angle in the same scene (its own clip from the
+ * references); "continue" starts on the previous clip's last frame. */
+export type FilmTransition = "cut" | "angle" | "continue";
+
 export type ElementKind = "character" | "location" | "prop";
 export type WorkStatus = "idle" | "queued" | "processing" | "succeeded" | "failed";
 
@@ -48,7 +52,7 @@ export type VoiceState = "" | "current" | "outdated" | "updating" | "failed" | "
 export interface FilmCut { camera: string; action: string }
 
 export interface FilmShot {
-  id: string; index: number; seconds: number; start: number; transition: "cut" | "continue";
+  id: string; index: number; seconds: number; start: number; transition: FilmTransition;
   characterIds: string[]; locationId: string; propIds: string[]; action: string; camera: string;
   dialogue: FilmLine[]; audio: string; video: FilmShotVideo | null;
   /** Frame side, posture and facing of every visible character; kept across cuts in the video prompt. */
@@ -111,12 +115,14 @@ export type PlanScope = "shot" | "scene";
 /** Scenes as shot indexes: a scene starts at the first shot and at every cut. */
 export function sceneGroups(shots: { transition: string }[]): number[][] {
   const out: number[][] = [];
-  shots.forEach((s, k) => { if (k === 0 || s.transition !== "continue") out.push([k]); else out[out.length - 1].push(k); });
+  shots.forEach((s, k) => { if (k === 0 || s.transition === "cut") out.push([k]); else out[out.length - 1].push(k); });
   return out;
 }
 
 /** Whether a chat message names a position ("ฉาก 2", "ฉาก 2 · ช็อต 1", "scene 2 shot 1"); mirrors the API check. */
 export const POSITION_PATTERN = /(ฉาก|ซีน|scene|ช็อต|ช็อท|ชอต|shot)\s*(ที่)?\s*[0-9๐-๙]+/i;
+/** A message that edits the whole episode (mirrors filmWholePattern on the server). */
+export const WHOLE_EPISODE_PATTERN = /ทุก\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|ทั้ง\s*(เรื่อง|ตอน|หมด|คลิป|วิดีโอ|หนัง)|\b(all|every|each)\s+(the\s+)?(scenes?|shots?)\b|\b(whole|entire)\s+(film|episode|video|movie|story|trailer)\b|(ความยาว|ยาว|length|long).{0,30}?[0-9๐-๙]+\s*(นาที|วินาที|minutes?|mins?|seconds?|secs?)/i;
 
 /** "ฉาก N · ช็อต M" (or "ฉาก N" for a whole scene) of the shot at an index. */
 export function positionLabel(shots: { transition: string }[], index: number, scope: PlanScope = "shot"): string {
@@ -128,7 +134,7 @@ export function positionLabel(shots: { transition: string }[], index: number, sc
 
 /** A shot as sent to PUT /shots; a new shot has no id. */
 export interface ShotDraft {
-  id?: string; seconds: number; transition: "cut" | "continue"; characterIds: string[]; locationId: string; propIds: string[];
+  id?: string; seconds: number; transition: FilmTransition; characterIds: string[]; locationId: string; propIds: string[];
   action: string; camera: string; dialogue: FilmLine[]; audio: string; trimIn?: number; trimOut?: number; lineAt?: number[];
   /** Where each visible character is and how (frame side, sitting/standing, facing), English. */
   blocking?: string;

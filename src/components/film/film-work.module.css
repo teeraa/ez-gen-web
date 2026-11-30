@@ -1748,17 +1748,46 @@
 }
 
 /* One shot inside a multi-shot clip: number, camera, action. */
+/* One sub-shot: its number, then camera and action stacked at full width. Each box grows with
+   its text, so nothing wraps one word per line in the narrow inspector. */
 .cutRow {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) minmax(0, 2fr);
-  gap: 6px;
-  align-items: start;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--f-border);
+}
+.cutRow:first-of-type {
+  border-top: 0;
 }
 .cutRow b {
-  padding-top: 9px;
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 2px;
+  border-radius: 50%;
+  background: var(--f-card-2);
   color: var(--f-muted);
-  font-size: 12px;
-  text-align: center;
+  font-size: 11.5px;
+}
+.cutRow label {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cutRow small {
+  color: var(--f-muted);
+  font-size: 11px;
+}
+.cutRow textarea {
+  min-height: 0;
+  field-sizing: content;
+  resize: none;
+  line-height: 1.45;
 }
 
 /* Trim handles on every shot: the selected shot's always show, the others under the pointer.
@@ -1886,4 +1915,411 @@
   padding: 4px 12px 6px;
   color: var(--f-muted);
   font-size: 11px;
+}
+
+/* ---------- Studio readability (timeline target, cuts, inspector tabs) ---------- */
+.tl {
+  --tl-rows: 22px 26px 64px 30px 28px 28px;
+}
+.tlCut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 0;
+  border-left: 2px solid rgb(255 255 255 / 0.75);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+.tlShot[data-target] {
+  border: 2px solid var(--f-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--f-primary) 30%, transparent);
+}
+.tlTarget {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--f-primary);
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  line-height: 16px;
+}
+.tlShotText {
+  font-size: 11px;
+  line-height: 17px;
+  z-index: 2;
+}
+.tlScene[data-target] {
+  border-color: var(--f-primary);
+  background: color-mix(in srgb, var(--f-primary) 14%, var(--f-card));
+  color: var(--f-primary);
+}
+.tlScene span {
+  cursor: pointer;
+}
+
+.inspSummary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+}
+.inspSummary span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--f-card-2);
+  color: var(--f-text);
+}
+.inspTabs {
+  position: sticky;
+  top: -14px;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--f-card-2);
+  box-shadow: 0 6px 10px -8px rgb(0 0 0 / 0.25);
+}
+.inspTabs button {
+  padding: 7px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.inspTabs button[aria-selected="true"] {
+  background: var(--f-card);
+  color: var(--f-text);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.12);
+}
+.fields[data-tabbed] .block[hidden] {
+  display: none;
+}
+.fields[data-tabbed] .block + .block {
+  padding-top: 0;
+  border-top: 0;
+}
+.fields[data-tabbed] .field textarea {
+  min-height: 84px;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.fields[data-tabbed] .cutRow b {
+  cursor: help;
+}
+
+/* Video settings sit with the make buttons they price. */
+.makeSettings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px;
+  border: 1px solid var(--f-border);
+  border-radius: 10px;
+  background: var(--f-card-2);
+  font-size: 12px;
+}
+.makeSettings .model {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+.makeSettings .model select {
+  min-width: 0;
+  width: 100%;
+}
+
+/* ---------- Studio layout: details panel on the left (toggle), make bar under the player ---------- */
+@media (min-width: 1101px) {
+  .studio {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: "head" "main" "timeline";
+  }
+  .studio[data-details] {
+    grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+    grid-template-areas: "head head" "inspector main" "inspector timeline";
+  }
+  .studio[data-details] .inspector {
+    border-left: 0;
+    border-right: 1px solid var(--f-border);
+  }
+  .timelineDock {
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+.makeBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.makeRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.makeWhere {
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.detailsBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--f-border);
+  border-radius: 9px;
+  background: var(--f-card);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13px;
+}
+.detailsBtn[aria-pressed="true"] {
+  border-color: var(--f-primary);
+  color: var(--f-primary);
+  background: color-mix(in srgb, var(--f-primary) 10%, var(--f-card));
+}
+.makeRow .makeBtn {
+  flex: none;
+}
+.makeGear {
+  position: relative;
+  margin-left: auto;
+}
+.makeGear > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--f-border);
+  border-radius: 9px;
+  background: var(--f-card);
+  color: var(--f-muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.makeGear > summary::-webkit-details-marker {
+  display: none;
+}
+.makeGear[open] > summary {
+  color: var(--f-text);
+  border-color: var(--f-primary);
+}
+.makeGear > .makeSettings {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  width: min(360px, 80vw);
+  background: var(--f-card);
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.35);
+}
+.makeBar .inspSummary {
+  font-size: 11.5px;
+}
+.makeBar :is(.warn, .error, .cannot) {
+  margin: 0;
+}
+
+/* Under the player: playback on the left, the current shot's one main action on the right. */
+.makeRow {
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  gap: 12px;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.shotBox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 5px 5px 12px;
+  border: 1px solid var(--f-border);
+  border-radius: 12px;
+  background: var(--f-card);
+}
+.shotWho {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-right: 4px;
+  line-height: 1.25;
+}
+.shotWho b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.shotWho small {
+  color: var(--f-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.shotWho small[data-state="done"] { color: var(--f-ok); }
+.shotWho small[data-state="stale"],
+.shotWho small[data-state="error"] { color: var(--f-warn); }
+.primaryBtn,
+.ghostBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.primaryBtn {
+  border: 0;
+  background: var(--f-primary);
+  color: #fff;
+  font-weight: 600;
+}
+.ghostBtn {
+  border: 1px solid var(--f-border);
+  background: transparent;
+  color: var(--f-text);
+}
+.primaryBtn:disabled,
+.ghostBtn:disabled {
+  opacity: 0.45;
+}
+.makeGear {
+  margin-left: 0;
+}
+.makeGear > summary {
+  width: 34px;
+  padding: 0;
+  justify-content: center;
+}
+.toolLabel {
+  color: var(--f-muted);
+  font-size: 12px;
+}
+.studioHead .detailsBtn {
+  flex: none;
+}
+@media (max-width: 760px) {
+  .makeRow {
+    flex-wrap: wrap;
+  }
+}
+
+/* The status line under the shot name carries its warning (no extra row under the player). */
+.shotWho {
+  max-width: 300px;
+}
+.shotWho small {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.shotWho small > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.shotWho small[data-tone="warn"] { color: var(--f-warn); }
+.shotWho small[data-tone="error"] { color: var(--f-error, #e5484d); }
+.shotWho small .link {
+  flex: none;
+  padding: 0;
+  font-size: 11px;
+}
+
+/* A black stage behind the video, set apart from the tools. */
+.studioMain {
+  padding: 0;
+  gap: 0;
+}
+.studioMain > .screen {
+  padding: 14px 16px;
+  background: #0b0b0c;
+}
+.studioMain > .makeBar {
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--f-border);
+  background: var(--f-card);
+}
+.studioMain > :not(.screen, .makeBar) {
+  margin: 10px 16px 0;
+}
+.shotWho small[data-tone="error"] { color: light-dark(#b42318, #ff8a7a); }
+
+/* The video fills the stage height edge to edge, square corners. */
+.studioMain > .screen {
+  padding: 0;
+}
+.screen .player,
+.screen .player :is(video, img) {
+  border-radius: 0;
+}
+.screen .player {
+  border: 0;
+  box-shadow: none;
+}
+
+/* One button size across the studio: header, shot actions and timeline tools. */
+.studio :is(.detailsBtn, .primaryBtn, .ghostBtn, .bulkBtn) {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1;
+}
+.studio .makeGear > summary {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+.studio .playBtn {
+  width: 34px;
+  height: 34px;
+}
+.studio .timecode {
+  font-size: 13px;
+}
+.studio .zoom input {
+  width: 80px;
+}
+.studio .studioHead .primaryBtn {
+  flex: none;
+}
+/* The shot name never gets clipped by its buttons. */
+.shotWho {
+  flex: none;
+  max-width: none;
+}
+.shotWho small {
+  max-width: 260px;
 }

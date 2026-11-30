@@ -5,7 +5,7 @@
 // edges trim its clip (later shots ripple), and the music moves along the film with edges that cut
 // its head and its length. Ctrl/⌘ + wheel zooms.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link2, Music, Plus } from "lucide-react";
+import { Link2, MessagesSquare, Music, Plus } from "lucide-react";
 import { musicSpan } from "./music-preview";
 import x from "./film-work.module.css";
 
@@ -28,8 +28,12 @@ export interface TimelineShot {
   lines: TimelineLine[];
   /** Sound effects the model adds; silent shots (with dubbed dialogue) get none. */
   audio: string; silent: boolean;
+  /** Sub-shots inside the clip (hard cuts the model makes); 0 or 1 = one take. */
+  cuts: number;
+  /** The chat edits this shot (or its scene). */
+  targeted: boolean;
 }
-export interface TimelineScene { start: number; seconds: number; title: string; first: number; last: number }
+export interface TimelineScene { start: number; seconds: number; title: string; first: number; last: number; targeted: boolean }
 
 const LANES = [["ruler", ""], ["scene", "ฉาก"], ["video", "วิดีโอ"], ["dialogue", "บทพูด"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
 const round = (n: number) => Math.round(n * 10) / 10;
@@ -72,13 +76,17 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, onSelect, onSeek, onAddToScene, onAddScene, onTrim, onMoveShot, onMoveScene, onMoveLine, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, onSelect, onSelectScene, onOpen, onSeek, onAddToScene, onAddScene, onTrim, onMoveShot, onMoveScene, onMoveLine, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
   music: TimelineMusic | null;
   musicMovable: boolean;
   onSelect: (i: number) => void; onSeek: (t: number) => void;
+  /** A click on a scene's label: selects the whole scene. */
+  onSelectScene?: (n: number) => void;
+  /** A double click on a shot: opens its details. */
+  onOpen?: (i: number) => void;
   onAddToScene: (lastShot: number) => void; onAddScene: () => void;
   onTrim: (i: number, trimIn: number, trimOut: number) => void;
   /** Moves shot `from` so it ends up at index `to`. */
@@ -117,6 +125,16 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
     el.addEventListener("wheel", wheel, { passive: false });
     return () => el.removeEventListener("wheel", wheel);
   }, []);
+
+  // Fit the whole film on first show, so every shot is visible without zooming.
+  const fitted = useRef(false);
+  useEffect(() => {
+    const el = scroller.current;
+    const set = zoomRef.current.onZoom;
+    if (fitted.current || !el || !set || total <= 0) return;
+    fitted.current = true;
+    set(Math.min(64, Math.max(8, Math.floor((el.clientWidth - 24) / Math.max(total + 2, 10)))));
+  }, [total]);
 
   // Keep the playhead in view while playing.
   useEffect(() => {
@@ -181,7 +199,7 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
                 dx={drag?.kind === "scene" && drag.index === n ? drag.dx : 0}
                 onDrag={(dx) => setDrag({ kind: "scene", index: n, dx })}
                 onDrop={(dx) => { const to = dropIndex(scenes, n, dx); setDrag(null); if (to !== n) onMoveScene(n, to); }}
-                onClick={() => onSelect(sc.first)}
+                onClick={() => (onSelectScene ? onSelectScene(n) : onSelect(sc.first))}
                 onAdd={() => onAddToScene(sc.last)}
                 onMove={(d) => onMoveScene(n, n + d)} />
             ))}
@@ -194,6 +212,7 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
                 onDrag={(dx) => setDrag({ kind: "shot", index: k, dx })}
                 onDrop={(dx) => { const to = dropIndex(shots, k, dx); setDrag(null); if (to !== k) onMoveShot(k, to); }}
                 onClick={() => onSelect(k)}
+                onOpen={() => onOpen?.(k)}
                 onMove={(d) => onMoveShot(k, k + d)} />
             ))}
             {!drag && shots.flatMap((sh, k) => (["in", "out"] as const).map((side) => (
@@ -241,21 +260,29 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
 
 type BlockDrag = { dx: number; onDrag: (dx: number) => void; onDrop: (dx: number) => void };
 
-function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onMove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void }) {
+function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onOpen, onMove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onOpen: () => void; onMove: (d: -1 | 1) => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
+  const width = shot.seconds * zoom;
   return (
     <>
       {shot.continues && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
-      <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา`} className={x.tlShot} data-state={shot.state} data-dragging={dx ? true : undefined}
+      <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
         style={{ left: shot.start * zoom, width: shot.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}
+        onDoubleClick={onOpen}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
           if (e.altKey && e.key === "ArrowLeft" && k > 0) { e.preventDefault(); onMove(-1); }
           if (e.altKey && e.key === "ArrowRight" && k < count - 1) { e.preventDefault(); onMove(1); }
         }}>
         <span className={x.tlThumb}>{shot.thumb}</span>
-        <span className={x.tlShotText}><b title={`ฉาก ${shot.scene + 1} · ช็อต ${shot.no}`}>{shot.scene + 1}.{shot.no}</b> {round(shot.seconds)} วิ</span>
+        {shot.cuts > 1 && Array.from({ length: shot.cuts - 1 }, (_, c) => {
+          // The model spreads the cuts about evenly over the whole clip; trims hide its ends.
+          const at = ((c + 1) * shot.full) / shot.cuts - shot.trimIn;
+          return at > 0.2 && at < shot.seconds - 0.2 ? <i key={c} className={x.tlCut} style={{ left: at * zoom }} aria-hidden /> : null;
+        })}
+        {shot.targeted && <span className={x.tlTarget} title="แชตจะแก้ช็อตนี้"><MessagesSquare size={10} aria-hidden />{width >= 90 ? " แชต" : ""}</span>}
+        <span className={x.tlShotText}><b title={`ฉาก ${shot.scene + 1} · ช็อต ${shot.no}`}>{width >= 120 ? `ฉาก ${shot.scene + 1} · ช็อต ${shot.no}` : `${shot.scene + 1}.${shot.no}`}</b> {round(shot.seconds)} วิ{shot.cuts > 1 && width >= 170 ? ` · ${shot.cuts} คัต` : ""}</span>
         <i className={x.dot} data-state={shot.state} />
       </button>
     </>
@@ -265,8 +292,8 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
 function SceneBlock({ n, scene, zoom, current, canAdd, count, dx, onDrag, onDrop, onClick, onAdd, onMove }: BlockDrag & { n: number; scene: TimelineScene; zoom: number; current: boolean; canAdd: boolean; count: number; onClick: () => void; onAdd: () => void; onMove: (d: -1 | 1) => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   return (
-    <div className={x.tlScene} style={{ left: scene.start * zoom, width: scene.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }} data-current={current || undefined} data-dragging={dx ? true : undefined}>
-      <span role="button" tabIndex={0} aria-label={`ฉาก ${n + 1} · ลากเพื่อย้ายทั้งฉาก หรือ Alt+ลูกศรซ้ายขวา`} {...handlers}
+    <div className={x.tlScene} style={{ left: scene.start * zoom, width: scene.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }} data-current={current || undefined} data-target={scene.targeted || undefined} data-dragging={dx ? true : undefined}>
+      <span role="button" tabIndex={0} aria-label={`ฉาก ${n + 1} · คลิกเพื่อแก้ทั้งฉากในแชต · ลากเพื่อย้ายทั้งฉาก หรือ Alt+ลูกศรซ้ายขวา`} title="คลิกเพื่อแก้ทั้งฉากในแชต · ลากเพื่อย้าย" {...handlers}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
           if (e.altKey && e.key === "ArrowLeft" && n > 0) { e.preventDefault(); onMove(-1); }

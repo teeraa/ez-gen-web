@@ -38,6 +38,12 @@ export class DirectorError extends Error {
 }
 const object = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 export interface Experiment { shotId: string; shot: string; recipe: string; jobId: string; path: string; status: string; failureCode?: string; videoUrl?: string; frameUrl?: string; at: string }
+/** The picture of an art style: the configured sample, or the one shipped with the web app
+ * (public/media/styles, made by the API's cmd/generate-style-samples). */
+export function styleSampleUrl(style: { value: string; sampleImageUrl?: string } | null | undefined): string | undefined {
+  if (!style) return undefined;
+  return style.sampleImageUrl || `/media/styles/${encodeURIComponent(style.value)}.jpg`;
+}
 export function mediaUrl(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
   try { const url = new URL(value, typeof location === "undefined" ? "http://localhost" : location.origin); return ["https:", "http:"].includes(url.protocol) ? url.href : undefined; } catch { return undefined; }

@@ -1201,3 +1201,9 @@
 .hint[data-tone="warn"] {
   color: var(--f-warn);
 }
+
+/* A whole-episode message does not use the shot picked in the timeline. */
+.target[data-off] {
+  opacity: 0.5;
+  text-decoration: line-through;
+}

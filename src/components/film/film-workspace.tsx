@@ -5,8 +5,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle, ArrowLeft, ArrowUp, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Eye, Film, ImageIcon, Link2, LoaderCircle, MapPin,
-  MessagesSquare, Mic, Music, Package, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Sparkles, Trash2, Users, Wand2, X, ZoomIn,
+  AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Eye, Film, Link2, LoaderCircle, MapPin,
+  MessagesSquare, Mic, Music, Package, PanelLeftClose, PanelLeftOpen, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X, ZoomIn,
 } from "lucide-react";
 import { ShotArt } from "@/components/director/shot-art";
 import { useConfirm } from "@/components/director/use-confirm";
@@ -24,7 +24,7 @@ import { DialoguePreview, type PlacedLine } from "./dialogue-preview";
 import { characterVoiceLabel } from "@/lib/voice-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
 import {
-  FilmError, KIND_LABEL, STYLE_LABEL, clock, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, shotLength, toDraft, videoCost, voiceCost,
+  FilmError, KIND_LABEL, STYLE_LABEL, clock, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
 import f from "./film.module.css";
@@ -57,6 +57,16 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   // Whether a chat edit of the selected shot covers the shot or its whole scene.
   const [scope, setScope] = useState<PlanScope>("shot");
   const [sel, setSel] = useState(0);
+  // Which part of the selected shot the studio inspector shows.
+  const [inspTab, setInspTab] = useState<"story" | "cast" | "sound" | "clip">("story");
+  // The shot details panel (left of the player) is closed by default; the choice is remembered.
+  const [detailsOpen, setDetailsOpen] = useState(() => {
+    try { return typeof window !== "undefined" && window.localStorage.getItem("film.details") === "1"; } catch { return false; }
+  });
+  const showDetails = (open: boolean) => {
+    setDetailsOpen(open);
+    try { window.localStorage.setItem("film.details", open ? "1" : "0"); } catch { /* storage unavailable */ }
+  };
   // Studio playback: the playhead in seconds from the film start, and jumps inside the current clip.
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -70,7 +80,9 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const [confirm, confirmDialog] = useConfirm();
   const [quality, setQuality] = useState<"draft" | "full">("draft");
   // Native speech keeps lips and words from one model; dub keeps the exact bound voice but lips drift.
-  const [speech, setSpeech] = useState<SpeechMode>("native");
+  // Dialogue is always spoken by the video model from each character's voice sample (lips match);
+  // overlaid dubbing was removed because lips never matched. Old dubbed clips still play and export.
+  const speech: SpeechMode = "native";
   const [length, setLength] = useState(0);
   const [faceless, setFaceless] = useState<string[]>([]);
   const tabChosen = useRef(false);
@@ -171,13 +183,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const move = (i: number, d: -1 | 1) => {
     const next = [...shots];
     [next[i], next[i + d]] = [next[i + d], next[i]];
-    if (next[0].transition === "continue") next[0] = { ...next[0], transition: "cut" };
+    if (next[0].transition !== "cut") next[0] = { ...next[0], transition: "cut" };
     setDrafts(next);
   setSel(i + d);
   };
   const removeShot = (i: number) => {
     const next = shots.filter((_, j) => j !== i);
-    if (next[0]?.transition === "continue") next[0] = { ...next[0], transition: "cut" };
+    if (next[0] && next[0].transition !== "cut") next[0] = { ...next[0], transition: "cut" };
     setDrafts(next);
   setSel(Math.max(0, Math.min(i, next.length - 1)));
   };
@@ -185,11 +197,11 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     setDrafts([...shots, blankShot(shots.length === 0)]);
     setSel(shots.length);
   };
-  // Adds a shot at the end of a scene: it continues from the scene's last shot in the same place.
+  // Adds a shot at the end of a scene: a new camera angle (its own clip) in the same place.
   const addShotToScene = (last: number) => {
     const prev = shots[last];
     const next = [...shots];
-    next.splice(last + 1, 0, { ...blankShot(false), transition: "continue", locationId: prev.locationId, characterIds: [...prev.characterIds] });
+    next.splice(last + 1, 0, { ...blankShot(false), transition: "angle", locationId: prev.locationId, characterIds: [...prev.characterIds] });
     setDrafts(next);
     setSel(last + 1);
   };
@@ -292,13 +304,16 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const targetIndex = targetId ? ep.shots.findIndex((s) => s.id === targetId) : -1;
   const target = targetIndex >= 0 ? targetId : null;
   // Mirrors the API: a quarter only for one selected shot when the message names no other position.
-  const planCost = target && scope === "shot" && !POSITION_PATTERN.test(prompt) ? Math.max(1, Math.ceil(ep.planPoints / 4)) : ep.planPoints;
+  // A message about the whole episode ("ทุกฉาก", "ทั้งเรื่อง", a new total length) ignores the shot selected in the timeline.
+  const wholeEpisode = ep.shots.length > 0 && !POSITION_PATTERN.test(prompt) && WHOLE_EPISODE_PATTERN.test(prompt);
+  const sendTarget = wholeEpisode ? null : target;
+  const planCost = sendTarget && scope === "shot" && !POSITION_PATTERN.test(prompt) ? Math.max(1, Math.ceil(ep.planPoints / 4)) : ep.planPoints;
   // Positions read "ฉาก N · ช็อต M" everywhere (shots are numbered again in every scene).
   // Labelled on the studio's current order (unsaved moves included; sending waits for a save).
   const targetLabel = target ? positionLabel(shots, Math.max(0, shots.findIndex((s) => s.id === target)), scope) : "";
   const posOf = (shotId: string) => { const k = ep.shots.findIndex((s) => s.id === shotId); return k >= 0 ? positionLabel(ep.shots, k) : ""; };
   // With shots, an edit must say where: the server asks back (free) when it does not.
-  const needsPosition = ep.shots.length > 0 && !target && prompt.trim() !== "" && !POSITION_PATTERN.test(prompt);
+  const needsPosition = ep.shots.length > 0 && !target && prompt.trim() !== "" && !POSITION_PATTERN.test(prompt) && !wholeEpisode;
   // Film skills apply to every later plan or edit of this episode (free; the next message pays as usual).
   const chooseSkills = (skillIds: string[]) => run("skills", async () => {
     const next = await paid(`film-skills:${ep.projectId}`, { skillIds }, (key) => filmApi.setSkills(ep.projectId, { skillIds, idempotencyKey: key }));
@@ -311,7 +326,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     if (dirty) throw new FilmError("บันทึกหรือยกเลิกการแก้ช็อตก่อนส่งข้อความ", 0, "DIRTY");
     // With shots, the message edits the positions it names (or the timeline selection); deleting a
     // paid clip or changing a voice comes back as a card to confirm.
-    const body = { prompt: text, ...(target ? { shotId: target, scope } : ep.shots.length === 0 ? { targetSeconds: targetLength } : {}) };
+    const body = { prompt: text, ...(sendTarget ? { shotId: sendTarget, scope } : ep.shots.length === 0 ? { targetSeconds: targetLength } : {}) };
     let next: FilmEpisode;
     try {
       next = await paid(`film-plan:${ep.projectId}`, body, (key) => filmApi.plan(ep.projectId, { ...body, idempotencyKey: key }));
@@ -322,8 +337,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     setEp(next);
     setPrompt("");
-    setTarget(null);
-    setScope("shot");
   });
   const confirmPending = (p: FilmPending, accept: boolean) => run("confirm", async () => {
     let next: FilmEpisode;
@@ -362,18 +375,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     if (last) setEp(last);
     note(`เริ่มสร้าง${what} ${readyShots.length} ช็อต · ${bulkVideoCost} แต้ม`);
-  });
-  const finalShots = ep.shots.filter((s) => s.video?.canFinalize);
-  const bulkFinalCost = finalShots.reduce((n, s) => n + shotCost("finalize", s), 0);
-  const finalizeAll = () => run("bulk-finalize", async () => {
-    if (!(await confirm(`ทำ draft ${finalShots.length} ช็อตเป็นตัวเต็ม?`, `ใช้ ${bulkFinalCost} แต้ม`, "ทำตัวเต็ม"))) return;
-    let last: FilmEpisode | null = null;
-    for (const s of finalShots) {
-      const modelId = s.video?.modelId || videoModel;
-      last = await paidRetry(`film-video:${s.id}:finalize`, { modelId, kind: "finalize" }, (key) => filmApi.requestVideo(ep.projectId, s.id, modelId, "finalize", key));
-    }
-    if (last) setEp(last);
-    note(`เริ่มทำตัวเต็ม ${finalShots.length} ช็อต · ${bulkFinalCost} แต้ม`);
   });
 
   return (
@@ -467,7 +468,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
         </div>
         <form className={f.composer} onSubmit={(e) => { e.preventDefault(); sendPlan(); }}>
           {target && targetIndex >= 0 && (
-            <div className={f.target}>
+            <div className={f.target} data-off={wholeEpisode || undefined}>
               <Pencil size={13} aria-hidden /> กำลังแก้: <strong>{targetLabel}</strong>
               <span className={f.scope} role="radiogroup" aria-label="ขอบเขตการแก้"
                 onKeyDown={(e) => {
@@ -502,13 +503,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               <div className={f.settings} role="group" aria-label="ความยาวตอน">
                 {LENGTHS.map((n) => <button key={n} type="button" aria-pressed={targetLength === n} data-on={targetLength === n} onClick={() => setLength(n)}><Clock size={13} /> {n < 60 ? `${n} วิ` : `${n / 60} นาที`}</button>)}
               </div>
-            ) : <span className={f.hint} aria-live="polite" data-tone={needsPosition || ep.pending ? "warn" : undefined}>{ep.pending && prompt.trim() ? "ส่งข้อความใหม่จะยกเลิกรายการที่รอยืนยันอยู่" : target ? (scope === "scene" ? `แก้เฉพาะ ${targetLabel} ฉากอื่นไม่เปลี่ยน` : `แก้เฉพาะ ${targetLabel} ช็อตอื่นไม่เปลี่ยน`) : needsPosition ? "ยังไม่ได้ระบุ “ฉาก N · ช็อต M” ระบบจะถามกลับโดยไม่คิดแต้ม" : "แก้เฉพาะตำแหน่งที่ระบุ ช็อตที่ไม่ได้แก้จะเก็บวิดีโอไว้"}</span>}
+            ) : <span className={f.hint} aria-live="polite" data-tone={needsPosition || ep.pending ? "warn" : undefined}>{ep.pending && prompt.trim() ? "ส่งข้อความใหม่จะยกเลิกรายการที่รอยืนยันอยู่" : sendTarget ? (scope === "scene" ? `แก้เฉพาะ ${targetLabel} ฉากอื่นไม่เปลี่ยน` : `แก้เฉพาะ ${targetLabel} ช็อตอื่นไม่เปลี่ยน`) : needsPosition ? "ยังไม่ได้ระบุ “ฉาก N · ช็อต M” หรือ “ทุกฉาก” ระบบจะถามกลับโดยไม่คิดแต้ม" : wholeEpisode ? `แก้ทั้งตอน${target ? " (ไม่ใช้ช็อตที่เลือก)" : ""} ถ้ากระทบวิดีโอที่สร้างแล้วจะให้ยืนยันก่อน` : "แก้เฉพาะตำแหน่งที่ระบุ ช็อตที่ไม่ได้แก้จะเก็บวิดีโอไว้"}</span>}
             <button type="submit" className={f.send} aria-label={`ส่ง · ${planCost} แต้ม`} title={`${planCost} แต้ม`} disabled={!prompt.trim() || planning || !ep.planAvailable || busy.includes("plan")}>
               {busy.includes("plan") ? <LoaderCircle size={18} className={f.spin} /> : <ArrowUp size={18} />}
             </button>
           </div>
           {notice && <p role="alert" className={f.composerError}><AlertCircle size={13} /> {notice}</p>}
-          <small className={f.hint}>Enter เพื่อส่ง · {target ? (scope === "scene" ? "แก้ทั้งฉาก" : "แก้ช็อต") : ep.shots.length ? "แก้ตามตำแหน่ง" : "วางเรื่องทั้งตอน"} {planCost} แต้ม{ep.shots.length > 0 ? " · ถ้าต้องถามกลับจะไม่คิดแต้ม" : ""}</small>
+          <small className={f.hint}>Enter เพื่อส่ง · {sendTarget ? (scope === "scene" ? "แก้ทั้งฉาก" : "แก้ช็อต") : ep.shots.length ? "แก้ตามตำแหน่ง" : "วางเรื่องทั้งตอน"} {planCost} แต้ม{ep.shots.length > 0 ? " · ถ้าต้องถามกลับจะไม่คิดแต้ม" : ""}</small>
         </form>
       </section>
 
@@ -624,7 +625,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             const speakers = ep.elements.filter((e) => s.characterIds.includes(e.id));
             const outOfRange = !!modelInfo && (s.seconds < modelInfo.minSeconds || s.seconds > modelInfo.maxSeconds);
             const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
-            // A scene is a run of shots joined by "continue"; a cut starts the next scene.
+            // A scene is a run of shots joined by "angle" or "continue"; a cut starts the next scene.
             const scenes: number[][] = [];
             shots.forEach((sh, k) => { if (k === 0 || sh.transition === "cut") scenes.push([k]); else scenes[scenes.length - 1].push(k); });
             const sceneOf = scenes.findIndex((sc) => sc.includes(i));
@@ -677,7 +678,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const next = [...shots];
               const [item] = next.splice(from, 1);
               next.splice(to, 0, item);
-              if (next[0].transition === "continue") next[0] = { ...next[0], transition: "cut" };
+              if (next[0].transition !== "cut") next[0] = { ...next[0], transition: "cut" };
               setDrafts(next);
               setSel(to);
             };
@@ -687,7 +688,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const order = scenes.map((_, n) => n);
               order.splice(to, 0, order.splice(from, 1)[0]);
               const next = order.flatMap((n) => scenes[n].map((k) => shots[k]));
-              if (next[0].transition === "continue") next[0] = { ...next[0], transition: "cut" };
+              if (next[0].transition !== "cut") next[0] = { ...next[0], transition: "cut" };
               setDrafts(next);
               setSel(next.indexOf(shots[scenes[from][0]]));
             };
@@ -709,23 +710,49 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               setTime(at);
               setSeek((cur) => ({ token: cur.token + 1, at: at - starts[k] }));
             };
+            // Clicking a shot or scene in the timeline also points the chat at it.
+            const pick = (k: number, sc: PlanScope) => {
+              const id = shots[k]?.id;
+              if (!id || !ep.planAvailable) return;
+              setTarget(id);
+              setScope(sc);
+            };
             const togglePlay = () => {
               if (playing) { setPlaying(false); return; }
               if (time >= total - 0.05) seekTo(0);
               setPlaying(true);
             };
+            // One short line under the shot name says why the shot needs attention (full text on hover).
+            type Notice = { tone: "warn" | "error" | "muted"; text: string; full?: string; action?: { label: string; go: () => void } };
+            const names = (list: { name: string }[]) => list.map((m) => m.name).join(", ");
+            const notice: Notice | null =
+              v?.status === "failed" && v.failureMessage ? { tone: "error", text: "สร้างไม่สำเร็จ", full: `${v.failureMessage}${v.pointsRefunded > 0 ? ` · คืน ${v.pointsRefunded} แต้มแล้ว` : ""}` }
+              : missing.length > 0 && !dirty ? { tone: "warn", text: `${names(missing)} ยังไม่มีภาพ`, action: { label: "ไปแก้", go: () => setTab("elements") } }
+              : noVoice.length > 0 && !dirty ? { tone: "warn", text: `${names(noVoice)} ยังไม่มีเสียง`, action: { label: "เลือกเสียง", go: () => setTab("elements") } }
+              : v?.stale ? (v.voice === "overlap"
+                ? { tone: "warn", text: "เสียงพากย์ซ้อน ต้องสร้างใหม่", full: "เสียงพากย์ซ้อนกับเสียงพูดจากโมเดลวิดีโอ กรุณาสร้างวิดีโอช็อตนี้ใหม่ (ช็อตที่มีบทพูดจะสร้างแบบไม่มีเสียงจากโมเดลแล้ว)" }
+                : { tone: "warn", text: "แก้หลังสร้างคลิป ต้องสร้างใหม่", full: "ช็อตหรือองค์ประกอบถูกแก้หลังสร้างคลิป" })
+              : v?.status === "succeeded" && v.voice === "updating" ? { tone: "muted", text: "กำลังอัปเดตเสียงพากย์…" }
+              : v?.status === "succeeded" && v.voice === "outdated" ? { tone: "warn", text: "ยังใช้เสียงเดิมของตัวละคร" }
+              : v?.status === "succeeded" && v.voice === "failed" ? { tone: "error", text: "อัปเดตเสียงไม่สำเร็จ", full: v.voiceMessage ?? undefined }
+              : v?.status === "succeeded" && v.voice === "legacy" && v.speech !== "native" ? { tone: "warn", text: "คลิปรุ่นเก่า เปลี่ยนเสียงต้องสร้างใหม่", full: "คลิปนี้สร้างก่อนระบบแยกเสียงพากย์ ถ้าเปลี่ยนเสียงตัวละคร ต้องสร้างวิดีโอช็อตนี้ใหม่" }
+              : cannot && !lockedByVideo ? { tone: "muted", text: cannot }
+              : null;
             const xp = ep.export;
             const exporting = active(xp?.status) || busy.includes("export");
             return (
-              <div className={x.studio} onKeyDown={(e) => {
+              <div className={x.studio} data-details={detailsOpen || undefined} onKeyDown={(e) => {
                 const tag = (e.target as HTMLElement).tagName;
                 if (e.key === " " && !["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(tag)) { e.preventDefault(); if (hasClip) togglePlay(); }
               }}>
                 <header className={x.studioHead}>
+                  <button type="button" className={x.detailsBtn} aria-pressed={detailsOpen} title={detailsOpen ? "ซ่อนรายละเอียดช็อต" : "แก้รายละเอียดช็อตเอง (ดับเบิลคลิกช็อตใน timeline ก็ได้)"} onClick={() => showDetails(!detailsOpen)}>
+                    {detailsOpen ? <PanelLeftClose size={15} aria-hidden /> : <PanelLeftOpen size={15} aria-hidden />} รายละเอียดช็อต
+                  </button>
                   <div><strong>{ep.story?.title || title}</strong><small>{scenes.length} ฉาก · {shots.length} ช็อต · {clock(Math.round(total))}{dirty ? " · ยังไม่บันทึก" : ""}</small></div>
                   {xp?.status === "succeeded" && !xp.stale && <span className={x.exportState}>รวมล่าสุดแล้ว</span>}
                   {xp?.stale && <span className={x.exportState} data-tone="warn">มีการแก้หลัง export ล่าสุด</span>}
-                  <button type="button" className={f.primary} onClick={() => setExportOpen(true)}>
+                  <button type="button" className={x.primaryBtn} onClick={() => setExportOpen(true)}>
                       {exporting ? <LoaderCircle size={15} className={f.spin} /> : xp?.status === "succeeded" && !xp.stale ? <Download size={15} /> : <Film size={15} />}
                       {exporting ? ` กำลังรวม ${xp?.progress ?? 0}%` : xp?.status === "succeeded" && !xp.stale ? " ดาวน์โหลดภาพยนตร์" : " Export"}
                     </button>
@@ -747,9 +774,59 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       {active(v?.status) && <div className={x.progress}><i style={{ width: `${v?.progress ?? 0}%` }} /></div>}
                     </div>
                   </div>
+                  <div className={x.makeBar}>
+                  <div className={x.makeRow}>
+                    <div className={x.transport}>
+                      <button type="button" className={x.playBtn} disabled={!hasClip} aria-label={playing ? "หยุด" : "เล่นทั้งเรื่อง"} title={hasClip ? "เล่น/หยุด (Space)" : "ยังไม่มีคลิป"} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
+                      <span className={x.timecode}>{clock(Math.floor(time))} / {clock(total)}</span>
+                    </div>
+                    <div className={x.shotBox} aria-label={`สร้างวิดีโอ ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
+                      <span className={x.shotWho}>
+                        <b>ฉาก {sceneOf + 1} · ช็อต {shotInScene}</b>
+                        {notice ? (
+                          <small data-tone={notice.tone} title={notice.full ?? notice.text}>
+                            <span>{notice.text}</span>
+                            {notice.action && <button type="button" className={x.link} onClick={notice.action.go}>{notice.action.label}</button>}
+                          </small>
+                        ) : <small data-state={stateOf(s)}>{STATE_LABEL[stateOf(s)]}</small>}
+                      </span>
+                      {v?.canFinalize && !dirty ? (
+                        <>
+                          <button type="button" className={x.ghostBtn} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || `สร้าง draft ใหม่ของช็อตนี้ · ${shotCost(newKind, s)} แต้ม`} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
+                            <RefreshCw size={14} aria-hidden /> draft ใหม่ · {shotCost(newKind, s)}
+                          </button>
+                          <button type="button" className={x.primaryBtn} disabled={busy.includes(`video:${s.id}`)} title="ใช้ draft นี้ทำเป็นวิดีโอตัวเต็ม 1080p ภาพและการเคลื่อนไหวคงเดิม" onClick={() => s.id && makeVideo(s.id, s.seconds, "finalize", v.modelId || videoModel)}>
+                            <Sparkles size={15} aria-hidden /> ทำเป็นตัวเต็ม 1080p · {shotCost("finalize", s)} แต้ม
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" className={x.primaryBtn} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || undefined} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
+                          {lockedByVideo ? <><LoaderCircle size={15} className={f.spin} /> กำลังสร้าง {v?.progress ?? 0}%</> : <><Play size={15} aria-hidden /> {newKind === "draft" ? (v?.status === "succeeded" ? "สร้าง draft ใหม่" : "สร้าง draft") : v?.status === "succeeded" ? `สร้างใหม่ ${ep.resolution}` : `สร้างวิดีโอ ${ep.resolution}`} · {shotCost(newKind, s)} แต้ม</>}
+                        </button>
+                      )}
+                      <details className={x.makeGear}>
+                        <summary aria-label="ตั้งค่าการสร้าง" title={`ตั้งค่าการสร้าง · ตอนนี้ ${newKind === "draft" ? "Draft 480p" : `ตัวเต็ม ${ep.resolution}`}`}><Settings2 size={16} aria-hidden /></summary>
+                  <div className={x.makeSettings} role="group" aria-label="ตั้งค่าการสร้างวิดีโอ">
+                      <label className={x.model}>
+                        <Film size={14} aria-hidden />
+                        <select value={videoModel} onChange={(e) => setModel(e.target.value)} aria-label="โมเดลวิดีโอ">
+                          {ep.videoModels.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.minSeconds}–{m.maxSeconds} วิ{m.audio ? " · มีเสียง" : ""}</option>)}
+                        </select>
+                      </label>
+                      <div className={x.quality} role="radiogroup" aria-label="คุณภาพตอนสร้าง">
+                        <button type="button" role="radio" aria-checked={newKind === "draft"} disabled={!draftOn} title={draftOn ? `ดูตัวอย่าง 480p ก่อน ${ep.draftPointsPer5s} แต้ม / 5 วิ ชอบแล้วค่อยทำตัวเต็ม 1080p` : ep.resolution !== "1080p" ? "draft ใช้ได้เฉพาะเรื่อง 1080p (เปลี่ยนในตั้งค่าเรื่อง)" : "โมเดลนี้ไม่มีโหมด draft"} onClick={() => setQuality("draft")}>Draft 480p</button>
+                        <button type="button" role="radio" aria-checked={newKind === "full"} title={`${ep.videoPointsPer5s} แต้ม / 5 วิ`} onClick={() => setQuality("full")}>ตัวเต็ม {ep.resolution}</button>
+                      </div>
+                      <span className={f.muted}>{rate(newKind)} แต้ม / 5 วิ · คงเหลือ {ep.balance}</span>
+                      {ep.resolution !== "1080p" && <span className={f.muted}>เรื่องนี้ตั้งไว้ {ep.resolution} จึงสร้างตัวเต็มตรงๆ · draft ใช้ได้เฉพาะเรื่อง 1080p</span>}
+                  </div>
+                      </details>
+                    </div>
+                  </div>
+                  </div>
                 </div>
 
-                <aside className={x.inspector} aria-label={`รายละเอียด ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
+                {detailsOpen && <aside className={x.inspector} aria-label={`รายละเอียด ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
                   <header className={x.inspHead}>
                     <div><strong>ฉาก {sceneOf + 1} · ช็อต {shotInScene}</strong><small>{clock(Math.floor(start))}–{clock(Math.floor(start + shotLength(s)))}{s.locationId ? ` · #${elName(s.locationId) ?? ""}` : ""}</small></div>
                     <span className={x.inspTools}>
@@ -757,40 +834,26 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <button type="button" className={x.icon} aria-label="ย้ายไปก่อนหน้า" title="ย้ายไปก่อนหน้า" disabled={i === 0} onClick={() => move(i, -1)}><ChevronLeft size={16} /></button>
                       <button type="button" className={x.icon} aria-label="ย้ายไปถัดไป" title="ย้ายไปถัดไป" disabled={i === shots.length - 1} onClick={() => move(i, 1)}><ChevronRight size={16} /></button>
                       <button type="button" className={x.icon} aria-label="ลบช็อต" title="ลบช็อต" disabled={lockedByVideo} onClick={() => removeShot(i)}><Trash2 size={15} /></button>
+                      <button type="button" className={x.icon} aria-label="ซ่อนรายละเอียดช็อต" title="ซ่อนรายละเอียด" onClick={() => showDetails(false)}><PanelLeftClose size={15} /></button>
                     </span>
                   </header>
-                  <div className={x.inspMake}>
-                    <button type="button" className={x.makeBtn} data-tone={v?.canFinalize ? "secondary" : undefined} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || undefined} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
-                      {lockedByVideo ? <><LoaderCircle size={15} className={f.spin} /> กำลังสร้าง</> : <><Play size={15} /> {newKind === "draft" ? (v?.status === "succeeded" ? "draft ใหม่" : "สร้าง draft") : v?.status === "succeeded" ? "สร้างใหม่" : "สร้างวิดีโอ"} · {shotCost(newKind, s)} แต้ม</>}
-                    </button>
-                    {v?.canFinalize && !dirty && (
-                      <button type="button" className={x.makeBtn} disabled={busy.includes(`video:${s.id}`)} title="ใช้ draft นี้ทำเป็นวิดีโอตัวเต็ม ภาพและการเคลื่อนไหวคงเดิม" onClick={() => s.id && makeVideo(s.id, s.seconds, "finalize", v.modelId || videoModel)}>
-                        <Sparkles size={15} /> ทำเป็นตัวเต็ม · {shotCost("finalize", s)} แต้ม
-                      </button>
-                    )}
+                  <div className={x.inspTabs} role="tablist" aria-label="ส่วนของช็อต">
+                    {([["story", "ภาพและการกระทำ"], ["cast", `ตัวละคร/ฉาก`], ["sound", `บทพูดและเสียง${s.dialogue.length ? ` (${s.dialogue.length})` : ""}`], ["clip", "ความยาวและการต่อ"]] as const).map(([id, label]) => (
+                      <button key={id} type="button" role="tab" aria-selected={inspTab === id} onClick={() => setInspTab(id)}>{label}</button>
+                    ))}
                   </div>
-                  {v?.stale && (v.voice === "overlap"
-                    ? <p className={x.warn}><Mic size={13} /> เสียงพากย์ซ้อนกับเสียงพูดจากโมเดลวิดีโอ กรุณาสร้างวิดีโอช็อตนี้ใหม่ (ช็อตที่มีบทพูดจะสร้างแบบไม่มีเสียงจากโมเดลแล้ว)</p>
-                    : <p className={x.warn}><RefreshCw size={13} /> ช็อตหรือองค์ประกอบถูกแก้หลังสร้างคลิป</p>)}
-                  {v?.status === "succeeded" && !v.stale && (v.voice === "updating" ? <p className={x.cannot}><LoaderCircle size={13} className={f.spin} /> กำลังอัปเดตเสียงพากย์…</p>
-                    : v.voice === "outdated" ? <p className={x.warn}><Mic size={13} /> คลิปนี้ยังใช้เสียงเดิมของตัวละคร</p>
-                    : v.voice === "failed" ? <p className={x.error}><Mic size={13} /> {v.voiceMessage ?? "อัปเดตเสียงไม่สำเร็จ"}</p>
-                    : v.voice === "legacy" && v.speech === "native" ? <p className={f.muted}><Mic size={13} /> เสียงในตัว: โมเดลพูดบทเองให้ปากตรง ถ้าเปลี่ยนเสียงหรือบทต้องสร้างวิดีโอช็อตนี้ใหม่</p>
-                    : v.voice === "legacy" ? <p className={x.warn}><AlertCircle size={13} /> คลิปนี้สร้างก่อนระบบแยกเสียงพากย์ ถ้าเปลี่ยนเสียงตัวละคร ต้องสร้างวิดีโอช็อตนี้ใหม่</p>
-                    : null)}
-                  {v?.status === "failed" && v.failureMessage && <p className={x.error}><AlertCircle size={13} /> {v.failureMessage}{v.pointsRefunded > 0 ? ` · คืน ${v.pointsRefunded} แต้มแล้ว` : ""}</p>}
-                  {missing.length > 0 && !dirty ? <p className={x.warn}><ImageIcon size={13} /> {missing.map((m) => m.name).join(", ")} ยังไม่มีภาพที่พร้อมใช้ <button type="button" className={x.link} onClick={() => setTab("elements")}>ไปแก้</button></p>
-                    : noVoice.length > 0 && !dirty ? <p className={x.warn}><Mic size={13} /> {noVoice.map((m) => m.name).join(", ")} ยังไม่มีเสียง <button type="button" className={x.link} onClick={() => setTab("elements")}>ไปเลือกเสียง</button></p>
-                    : cannot && !lockedByVideo && <p className={x.cannot}>{cannot}</p>}
-                  <div className={x.fields} role="tabpanel" aria-label={`ข้อมูล ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
-                    <section className={x.block}>
+                  <div className={x.fields} data-tabbed role="tabpanel" aria-label={`ข้อมูล ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
+                    <section className={x.block} hidden={inspTab !== "clip"}>
                       <h4>การเปิดช็อต</h4>
                       <div className={x.choices} role="radiogroup" aria-label="การต่อภาพ">
                         <button type="button" role="radio" aria-checked={s.transition === "cut"} className={x.choice} disabled={lockedByVideo} onClick={() => edit(i, { transition: "cut" })}>
-                          <Scissors size={16} aria-hidden /><span><strong>เริ่มฉากใหม่</strong><small>ตัดภาพ เปลี่ยนสถานที่หรือมุมกล้องได้</small></span>
+                          <Scissors size={16} aria-hidden /><span><strong>เริ่มฉากใหม่</strong><small>ตัดภาพไปเหตุการณ์หรือสถานที่ใหม่</small></span>
+                        </button>
+                        <button type="button" role="radio" aria-checked={s.transition === "angle"} className={x.choice} disabled={i === 0 || lockedByVideo} onClick={() => edit(i, { transition: "angle" })}>
+                          <Camera size={16} aria-hidden /><span><strong>เปลี่ยนมุมกล้อง (ฉากเดิม)</strong><small>{i === 0 ? "ช็อตแรกต้องเริ่มฉากใหม่" : "คลิปแยกของตัวเอง ตัดภาพไปอีกมุมของเหตุการณ์เดียวกัน"}</small></span>
                         </button>
                         <button type="button" role="radio" aria-checked={s.transition === "continue"} className={x.choice} disabled={i === 0 || lockedByVideo} onClick={() => edit(i, { transition: "continue" })}>
-                          <Link2 size={16} aria-hidden /><span><strong>ต่อจาก{i > 0 ? positionLabel(shots, i - 1) : "ช็อตก่อน"}</strong><small>{i === 0 ? "ช็อตแรกต้องเริ่มฉากใหม่" : "ใช้เฟรมสุดท้ายของช็อตก่อนเป็นภาพแรก"}</small></span>
+                          <Link2 size={16} aria-hidden /><span><strong>ต่อภาพจาก{i > 0 ? positionLabel(shots, i - 1) : "ช็อตก่อน"}</strong><small>{i === 0 ? "ช็อตแรกต้องเริ่มฉากใหม่" : "ไม่ตัดภาพ ใช้เฟรมสุดท้ายของช็อตก่อนเป็นภาพแรก"}</small></span>
                         </button>
                       </div>
                       <label className={x.inline}>ความยาว
@@ -809,7 +872,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         <p className={x.hint}>ตัดหัวท้ายไม่ต้องสร้างวิดีโอใหม่ ใช้ทั้งตอนเล่นและตอน export ลากขอบช็อตใน timeline ก็ได้</p>
                     </section>
 
-                    <section className={x.block}>
+                    <section className={x.block} hidden={inspTab !== "cast"}>
                       <h4>ในช็อตนี้มี</h4>
                       <div className={x.refRow}>
                         <span className={x.refLabel}><Users size={13} aria-hidden /> ตัวละคร</span>
@@ -840,7 +903,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       </div>
                     </section>
 
-                    <section className={x.block}>
+                    <section className={x.block} hidden={inspTab !== "story"}>
                       <h4>เกิดอะไรขึ้น</h4>
                       <label className={x.field}><span>การกระทำ / ลำดับการเคลื่อนไหว</span>
                         <textarea maxLength={2000} disabled={lockedByVideo} value={s.action} placeholder="เช่น ทหารหนุ่มวิ่งขึ้นบันไดไม้ หยุดตรงหน้าขุนอินทร์ ก้มหัวรายงาน ขุนอินทร์ค่อย ๆ หันมา" onChange={(e) => edit(i, { action: e.target.value })} />
@@ -855,16 +918,20 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         <div className={x.field}><span>ช็อตย่อยในคลิปนี้ ({s.cuts!.length}) · โมเดลตัดภาพระหว่างช็อตย่อยเองในคลิปเดียว</span>
                           {s.cuts!.map((c, k) => (
                             <div key={k} className={x.cutRow}>
-                              <b>{k + 1}</b>
-                              <textarea maxLength={200} rows={1} disabled={lockedByVideo} value={c.camera} aria-label={`กล้องช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, camera: e.target.value } : o) })} />
-                              <textarea maxLength={500} rows={2} disabled={lockedByVideo} value={c.action} aria-label={`การกระทำช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, action: e.target.value } : o) })} />
+                              <b aria-hidden title={`ประมาณ ${clock(Math.floor((k * s.seconds) / s.cuts!.length))}–${clock(Math.ceil(((k + 1) * s.seconds) / s.cuts!.length))} ในคลิป`}>{k + 1}</b>
+                              <label><small>กล้อง</small>
+                                <textarea maxLength={200} rows={1} disabled={lockedByVideo} value={c.camera} aria-label={`กล้องช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, camera: e.target.value } : o) })} />
+                              </label>
+                              <label><small>สิ่งที่เกิดขึ้น</small>
+                                <textarea maxLength={500} rows={1} disabled={lockedByVideo} value={c.action} aria-label={`การกระทำช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, action: e.target.value } : o) })} />
+                              </label>
                             </div>
                           ))}
                         </div>
                       )}
                     </section>
 
-                    <section className={x.block}>
+                    <section className={x.block} hidden={inspTab !== "sound"}>
                       <h4>บทพูด {s.dialogue.length > 0 && <small>{s.dialogue.length}/6</small>}</h4>
                       {s.dialogue.map((l, k) => (
                         <div key={k} className={x.line}>
@@ -887,7 +954,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       </button>
                     </section>
 
-                    <section className={x.block}>
+                    <section className={x.block} hidden={inspTab !== "sound"}>
                       <h4>เสียงประกอบ</h4>
                       {s.dialogue.length > 0 && <p className={x.hint}>ช็อตที่มีบทพูดสร้างวิดีโอแบบไม่มีเสียงจากโมเดล เพื่อไม่ให้เสียงพูดซ้อนกับเสียงพากย์ของตัวละคร จึงจะไม่มีเสียงประกอบนี้ในคลิป</p>}
                       <label className={x.field}>
@@ -895,33 +962,10 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       </label>
                     </section>
                   </div>
-                </aside>
+                </aside>}
 
                 <div className={x.timelineDock}>
                   <div className={x.toolbar}>
-                    <button type="button" className={x.playBtn} disabled={!hasClip} aria-label={playing ? "หยุด" : "เล่นทั้งเรื่อง"} title={hasClip ? "เล่น/หยุด (Space)" : "ยังไม่มีคลิป"} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-                    <span className={x.timecode}>{clock(Math.floor(time))} / {clock(total)}</span>
-                    <span className={x.divider} />
-                    <label className={x.model}>
-                      <Film size={14} aria-hidden />
-                      <select value={videoModel} onChange={(e) => setModel(e.target.value)} aria-label="โมเดลวิดีโอ">
-                        {ep.videoModels.map((m) => <option key={m.id} value={m.id}>{m.label} · {m.minSeconds}–{m.maxSeconds} วิ{m.audio ? " · มีเสียง" : ""}</option>)}
-                      </select>
-                    </label>
-                    <div className={x.quality} role="radiogroup" aria-label="คุณภาพตอนสร้าง">
-                      <button type="button" role="radio" aria-checked={newKind === "draft"} disabled={!draftOn} title={draftOn ? `ดูตัวอย่าง 480p ก่อน ${ep.draftPointsPer5s} แต้ม / 5 วิ ชอบแล้วค่อยทำตัวเต็ม` : "โมเดลนี้ไม่มีโหมด draft"} onClick={() => setQuality("draft")}>Draft 480p</button>
-                      <button type="button" role="radio" aria-checked={newKind === "full"} title={`${ep.videoPointsPer5s} แต้ม / 5 วิ`} onClick={() => setQuality("full")}>ตัวเต็ม {ep.resolution}</button>
-                    </div>
-                    <div className={x.quality} role="radiogroup" aria-label="เสียงพูด">
-                      <button type="button" role="radio" aria-checked={speech === "native"} title="โมเดลวิดีโอพูดบทเองโดยใช้เสียงตัวละครเป็นตัวอย่าง ปากตรงกับเสียง (เปลี่ยนเสียงทีหลังต้องสร้างใหม่)" onClick={() => setSpeech("native")}>เสียงในตัว · ปากตรง</button>
-                      <button type="button" role="radio" aria-checked={speech === "dub"} title="ใช้เสียงที่ผูกไว้เป๊ะ วางทับคลิป ปากอาจไม่ตรง เปลี่ยนเสียงทีหลังได้" onClick={() => setSpeech("dub")}>พากย์ทับ</button>
-                    </div>
-                    <span className={f.muted}>{rate(newKind)} แต้ม / 5 วิ · คงเหลือ {ep.balance}</span>
-                    {finalShots.length > 0 && !dirty && (
-                      <button type="button" className={x.bulkBtn} disabled={busy.includes("bulk-finalize")} onClick={finalizeAll}>
-                        <Sparkles size={14} /> ทำตัวเต็มทุก draft ({finalShots.length}) · {bulkFinalCost}
-                      </button>
-                    )}
                     {readyShots.length > 0 && !dirty && (
                       <button type="button" className={x.bulkBtn} disabled={busy.includes("bulk-videos")} onClick={videoAll}>
                         <Play size={14} /> {newKind === "draft" ? "draft" : "สร้าง"}ทุกช็อตที่พร้อม ({readyShots.length}) · {bulkVideoCost}
@@ -947,15 +991,18 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     shots={shots.map((sh, k) => {
                       const sc = scenes.findIndex((g) => g.includes(k));
                       return {
-                        key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: scenes[sc][0] !== k,
+                        key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue",
                         state: stateOf(sh), label: `ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1} · ${sh.seconds} วินาที · ${STATE_LABEL[stateOf(sh)]}`, thumb: thumbOf(sh),
                         lines: linesOf(sh).map(({ speaker, text, at, seconds, real }) => ({ speaker, text, at, seconds, real })),
                         audio: sh.audio, silent: sh.dialogue.length > 0,
+                        cuts: sh.cuts?.length ?? 0, targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
                       };
                     })}
-                    scenes={scenes.map((g) => ({ start: starts[g[0]], seconds: g.reduce((n, k) => n + shotLength(shots[k]), 0), title: shots[g[0]].locationId ? `#${elName(shots[g[0]].locationId) ?? ""}` : "", first: g[0], last: g[g.length - 1] }))}
+                    scenes={scenes.map((g) => ({ start: starts[g[0]], seconds: g.reduce((n, k) => n + shotLength(shots[k]), 0), title: shots[g[0]].locationId ? `#${elName(shots[g[0]].locationId) ?? ""}` : "", first: g[0], last: g[g.length - 1], targeted: !!sendTarget && scope === "scene" && g.some((k) => shots[k].id === sendTarget) }))}
                     total={total} sel={i} time={time} zoom={zoom} playing={playing} canAdd={shots.length < 40}
-                    onSelect={(k) => { setPlaying(false); seekTo(starts[k]); }}
+                    onSelect={(k) => { setPlaying(false); seekTo(starts[k]); pick(k, "shot"); }}
+                    onOpen={() => showDetails(true)}
+                    onSelectScene={(n) => { setPlaying(false); seekTo(starts[scenes[n][0]]); pick(scenes[n][0], "scene"); }}
                     onSeek={seekTo}
                     onAddToScene={(last) => { setPlaying(false); addShotToScene(last); }}
                     onAddScene={() => { setPlaying(false); addShot(); }}
