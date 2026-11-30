@@ -7,8 +7,14 @@ export type WorkStatus = "idle" | "queued" | "processing" | "succeeded" | "faile
 
 export interface FilmFailure { failureCode: string | null; failureMessage: string | null; canRetry: boolean }
 
+/** What a character is. "" (requests only) lets the server detect it from the spec. */
+export type CharacterSubject = "human" | "animal" | "creature";
+export const SUBJECT_LABEL: Record<CharacterSubject, string> = { human: "คน", animal: "สัตว์", creature: "สิ่งมีชีวิตอื่น" };
+
 export interface FilmElement extends FilmFailure {
   id: string; seriesId: string; kind: ElementKind; name: string; spec: string; revision: number;
+  /** Characters only ("" for locations and props). subjectAuto: detected from the spec, not chosen. */
+  subject?: CharacterSubject | ""; subjectAuto?: boolean;
   imageStatus: WorkStatus; imageUrl: string | null; imageExpiresAt: string | null; syntheticUrl: string | null; prepared: boolean; updatedAt: string;
   /** Characters only; null when no voice is bound. */
   voice?: CharacterVoice | null;
@@ -174,9 +180,9 @@ export const filmApi = {
   /** speech "native": the video model speaks the lines itself (lips match); "dub" mixes the generated lines over it. A finalize keeps its draft's speech. */
   requestVideo: (projectId: string, shotId: string, modelId: string, kind: VideoKind, idempotencyKey: string, speech: SpeechMode = "native") =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/shots/${id(shotId)}/video`, json("POST", { modelId, idempotencyKey, ...(kind === "draft" ? { draft: true } : kind === "finalize" ? { finalize: true } : {}), ...(kind === "finalize" ? {} : { speech }) })).then(normalize),
-  createElement: (seriesId: string, body: { kind: ElementKind; name: string; spec: string; assetId?: string; voice?: CharacterVoiceInput; idempotencyKey: string }) =>
+  createElement: (seriesId: string, body: { kind: ElementKind; name: string; spec: string; subject?: CharacterSubject | ""; assetId?: string; voice?: CharacterVoiceInput; idempotencyKey: string }) =>
     request<FilmElement>(`film/series/${id(seriesId)}/elements`, json("POST", body)),
-  updateElement: (elementId: string, body: { revision: number; name?: string; spec?: string; voice?: CharacterVoiceInput }) => request<FilmElement>(`film/elements/${id(elementId)}`, json("PATCH", body)),
+  updateElement: (elementId: string, body: { revision: number; name?: string; spec?: string; subject?: CharacterSubject | ""; voice?: CharacterVoiceInput }) => request<FilmElement>(`film/elements/${id(elementId)}`, json("PATCH", body)),
   removeElement: (elementId: string) => request<void>(`film/elements/${id(elementId)}`, { method: "DELETE" }),
   requestImage: (elementId: string, mode: "generate" | "prepare", idempotencyKey: string) =>
     request<FilmElement>(`film/elements/${id(elementId)}/image`, json("POST", { mode, idempotencyKey })),
