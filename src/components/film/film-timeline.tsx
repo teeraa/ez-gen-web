@@ -1,9 +1,9 @@
 "use client";
-// The studio timeline, laid out in seconds like the AI editor: scenes, shot clips, dialogue audio,
-// sound effects and music. Clicking or dragging the ruler scrubs and the playhead follows playback.
-// Everything drags: shots and scenes reorder, dialogue clips move inside their shot, every shot's
-// edges trim its clip (later shots ripple), and the music moves along the film with edges that cut
-// its head and its length. Ctrl/⌘ + wheel zooms.
+// The studio timeline, laid out in seconds like the AI editor: scenes, shot clips, sound effects and
+// music. Clicking or dragging the ruler scrubs and the playhead follows playback. Shots and scenes
+// reorder by dragging and "+" between them inserts a new one; every shot's edges trim its clip
+// (later shots ripple), and the music moves along the film with edges that cut its head and its
+// length. Ctrl/⌘ + wheel zooms; zoom buttons sit with the player's transport.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Link2, MessagesSquare, Music, Plus } from "lucide-react";
 import { musicSpan } from "./music-preview";
@@ -11,21 +11,12 @@ import x from "./film-work.module.css";
 
 export type ShotState = "done" | "draft" | "stale" | "work" | "error" | "idle";
 
-export interface TimelineLine {
-  speaker: string; text: string;
-  /** Seconds from the clip start; `seconds` is the real audio length, or an estimate before it exists. */
-  at: number; seconds: number;
-  /** Generated audio exists and can be moved. */
-  real: boolean;
-}
-
 export interface TimelineShot {
   /** start/seconds are after trims; full is the clip's whole length. */
   key: string; start: number; seconds: number; full: number; trimIn: number; trimOut: number; scene: number; continues: boolean;
   /** The shot's number inside its scene ("ฉาก N · ช็อต M"). */
   no: number;
   state: ShotState; label: string; thumb: ReactNode;
-  lines: TimelineLine[];
   /** Sound effects the model adds; silent shots (with dubbed dialogue) get none. */
   audio: string; silent: boolean;
   /** Sub-shots inside the clip (hard cuts the model makes); 0 or 1 = one take. */
@@ -33,14 +24,17 @@ export interface TimelineShot {
   /** The chat edits this shot (or its scene). */
   targeted: boolean;
 }
-export interface TimelineScene { start: number; seconds: number; title: string; first: number; last: number; targeted: boolean }
+export interface TimelineScene { start: number; seconds: number; title: string; first: number; targeted: boolean }
 
-const LANES = [["ruler", ""], ["scene", "ฉาก"], ["video", "วิดีโอ"], ["dialogue", "บทพูด"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
+const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
+export const ZOOM_MIN = 8;
+export const ZOOM_MAX = 64;
+export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
 const round = (n: number) => Math.round(n * 10) / 10;
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 const DRAG_PX = 5;
 
-type Drag = { kind: "shot" | "scene" | "line" | "music"; index: number; line?: number; dx: number };
+type Drag = { kind: "shot" | "scene" | "music"; index: number; dx: number };
 
 /** The music as the timeline edits it: where it starts on the film, its trimmed head and its length (0 = to the end). */
 export interface TimelineMusic { name: string; seconds: number; volume: number; start: number; trimIn: number; length: number }
@@ -76,26 +70,29 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, onSelect, onSelectScene, onOpen, onSeek, onAddToScene, onAddScene, onTrim, onMoveShot, onMoveScene, onMoveLine, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
   music: TimelineMusic | null;
   musicMovable: boolean;
+  /** The music is uploading or saving. */
+  musicBusy: boolean;
   onSelect: (i: number) => void; onSeek: (t: number) => void;
   /** A click on a scene's label: selects the whole scene. */
   onSelectScene?: (n: number) => void;
-  /** A double click on a shot: opens its details. */
-  onOpen?: (i: number) => void;
-  onAddToScene: (lastShot: number) => void; onAddScene: () => void;
+  /** Inserts a shot before shot index `at` (shots.length = at the end), in the previous shot's scene. */
+  onInsertShot: (at: number) => void;
+  /** Inserts a new scene before shot index `at`, which starts a scene (or is shots.length). */
+  onInsertScene: (at: number) => void;
+  onAddMusic: () => void;
   onTrim: (i: number, trimIn: number, trimOut: number) => void;
   /** Moves shot `from` so it ends up at index `to`. */
   onMoveShot: (from: number, to: number) => void;
   onMoveScene: (from: number, to: number) => void;
-  onMoveLine: (shot: number, line: number, at: number) => void;
   /** Saves a moved or cut music track (sent once, when the drag ends). */
   onMusic: (patch: MusicPatch) => void;
-  onZoom?: (zoom: number) => void;
+  onZoom: (zoom: number) => void;
 }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -113,9 +110,9 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
     if (!el) return;
     const wheel = (e: WheelEvent) => {
       const { zoom: z, onZoom: set } = zoomRef.current;
-      if (!set || !(e.ctrlKey || e.metaKey)) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      const next = Math.min(64, Math.max(8, Math.round(z * (e.deltaY < 0 ? 1.15 : 1 / 1.15))));
+      const next = clampZoom(z * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
       if (next === z) return;
       const px = e.clientX - el.getBoundingClientRect().left;
       const at = (el.scrollLeft + px) / z;
@@ -130,12 +127,10 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
   const fitted = useRef(false);
   useEffect(() => {
     const el = scroller.current;
-    const set = zoomRef.current.onZoom;
-    if (fitted.current || !el || !set || total <= 0) return;
+    if (fitted.current || !el || total <= 0) return;
     fitted.current = true;
-    set(Math.min(64, Math.max(8, Math.floor((el.clientWidth - 24) / Math.max(total + 2, 10)))));
+    zoomRef.current.onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
   }, [total]);
-
   // Keep the playhead in view while playing.
   useEffect(() => {
     const el = scroller.current;
@@ -176,7 +171,8 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
 
   return (
     <div className={x.tl} data-film-timeline data-dragging={drag ? drag.kind : undefined}>
-      <div className={x.tlHeads} aria-hidden>
+      <div className={x.tlHeads}>
+        <span data-lane="ruler" />
         {LANES.map(([id, label]) => <span key={id} data-lane={id}>{label}</span>)}
       </div>
       <div className={x.tlScroll} ref={scroller}>
@@ -195,14 +191,17 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
 
           <div className={x.tlLane} data-lane="scene">
             {scenes.map((sc, n) => (
-              <SceneBlock key={n} n={n} scene={sc} zoom={zoom} current={cur?.scene === n} canAdd={canAdd} count={scenes.length}
+              <SceneBlock key={n} n={n} scene={sc} zoom={zoom} current={cur?.scene === n} count={scenes.length}
                 dx={drag?.kind === "scene" && drag.index === n ? drag.dx : 0}
                 onDrag={(dx) => setDrag({ kind: "scene", index: n, dx })}
                 onDrop={(dx) => { const to = dropIndex(scenes, n, dx); setDrag(null); if (to !== n) onMoveScene(n, to); }}
                 onClick={() => (onSelectScene ? onSelectScene(n) : onSelect(sc.first))}
-                onAdd={() => onAddToScene(sc.last)}
                 onMove={(d) => onMoveScene(n, n + d)} />
             ))}
+            {!drag && scenes.slice(1).map((sc, n) => (
+              <InsertButton key={sc.first} left={sc.start * zoom} disabled={!canAdd} label={`แทรกฉากใหม่ก่อนฉาก ${n + 2}`} onClick={() => onInsertScene(sc.first)} />
+            ))}
+            <button type="button" className={x.tlAddScene} data-lane="scene" style={{ left: total * zoom + 6 }} disabled={!canAdd} onClick={() => onInsertScene(shots.length)}><Plus size={13} /> ฉาก</button>
           </div>
 
           <div className={x.tlLane} data-lane="video" role="tablist" aria-label={`ช็อตทั้งหมด · รวม ${fmt(total)}`}>
@@ -212,7 +211,6 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
                 onDrag={(dx) => setDrag({ kind: "shot", index: k, dx })}
                 onDrop={(dx) => { const to = dropIndex(shots, k, dx); setDrag(null); if (to !== k) onMoveShot(k, to); }}
                 onClick={() => onSelect(k)}
-                onOpen={() => onOpen?.(k)}
                 onMove={(d) => onMoveShot(k, k + d)} />
             ))}
             {!drag && shots.flatMap((sh, k) => (["in", "out"] as const).map((side) => (
@@ -221,17 +219,10 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
                 label={`ฉาก ${sh.scene + 1} · ช็อต ${sh.no}`}
                 onChange={(v) => setTrim(k, side, v)} />
             )))}
-            <button type="button" className={x.tlAddScene} style={{ left: total * zoom + 6 }} disabled={!canAdd} onClick={onAddScene}><Plus size={13} /> ฉาก</button>
-          </div>
-
-          <div className={x.tlLane} data-lane="dialogue">
-            {shots.flatMap((sh, k) => sh.lines.map((l, j) => (
-              <LineBlock key={`${sh.key}-${j}`} shot={sh} line={l} zoom={zoom}
-                dx={drag?.kind === "line" && drag.index === k && drag.line === j ? drag.dx : 0}
-                onDrag={(dx) => setDrag({ kind: "line", index: k, line: j, dx })}
-                onDrop={(dx) => { setDrag(null); onMoveLine(k, j, Math.min(Math.max(0, round(l.at + dx)), sh.full - 0.2)); }}
-                onClick={() => onSelect(k)} />
-            )))}
+            {!drag && shots.slice(1).map((sh, k) => (
+              <InsertButton key={sh.key} left={sh.start * zoom} disabled={!canAdd} label={`แทรกช็อตก่อนฉาก ${sh.scene + 1} · ช็อต ${sh.no}`} onClick={() => onInsertShot(k + 1)} />
+            ))}
+            <button type="button" className={x.tlAddScene} style={{ left: total * zoom + 6 }} disabled={!canAdd} onClick={() => onInsertShot(shots.length)}><Plus size={13} /> ช็อต</button>
           </div>
 
           <div className={x.tlLane} data-lane="audio">
@@ -243,10 +234,14 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
           </div>
 
           <div className={x.tlLane} data-lane="music">
-            {music && (
+            {music ? (
               <MusicBlock music={music} total={total} zoom={zoom} movable={musicMovable}
                 onDragging={(on) => setDrag(on ? { kind: "music", index: 0, dx: 0 } : null)}
                 onChange={onMusic} />
+            ) : (
+              <button type="button" className={x.tlAddMusic} disabled={musicBusy} title="เพลงประกอบทั้งเรื่อง (MP3, WAV, M4A ไม่เกิน 30 MB)" onClick={onAddMusic}>
+                <Plus size={12} aria-hidden /> {musicBusy ? "กำลังอัปโหลด…" : "เพลง"}
+              </button>
             )}
           </div>
 
@@ -260,7 +255,17 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
 
 type BlockDrag = { dx: number; onDrag: (dx: number) => void; onDrop: (dx: number) => void };
 
-function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onOpen, onMove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onOpen: () => void; onMove: (d: -1 | 1) => void }) {
+/** A "+" on the boundary before a shot or scene; shown under the pointer, always reachable by Tab. */
+function InsertButton({ left, label, disabled, onClick }: { left: number; label: string; disabled: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={x.tlInsert} style={{ left }} disabled={disabled} aria-label={label} title={label}
+      onPointerDown={(e) => e.stopPropagation()} onClick={onClick}>
+      <Plus size={11} aria-hidden />
+    </button>
+  );
+}
+
+function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onMove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   const width = shot.seconds * zoom;
   return (
@@ -269,7 +274,6 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
       <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
         style={{ left: shot.start * zoom, width: shot.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}
-        onDoubleClick={onOpen}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
           if (e.altKey && e.key === "ArrowLeft" && k > 0) { e.preventDefault(); onMove(-1); }
@@ -289,7 +293,7 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
   );
 }
 
-function SceneBlock({ n, scene, zoom, current, canAdd, count, dx, onDrag, onDrop, onClick, onAdd, onMove }: BlockDrag & { n: number; scene: TimelineScene; zoom: number; current: boolean; canAdd: boolean; count: number; onClick: () => void; onAdd: () => void; onMove: (d: -1 | 1) => void }) {
+function SceneBlock({ n, scene, zoom, current, count, dx, onDrag, onDrop, onClick, onMove }: BlockDrag & { n: number; scene: TimelineScene; zoom: number; current: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   return (
     <div className={x.tlScene} style={{ left: scene.start * zoom, width: scene.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }} data-current={current || undefined} data-target={scene.targeted || undefined} data-dragging={dx ? true : undefined}>
@@ -299,25 +303,7 @@ function SceneBlock({ n, scene, zoom, current, canAdd, count, dx, onDrag, onDrop
           if (e.altKey && e.key === "ArrowLeft" && n > 0) { e.preventDefault(); onMove(-1); }
           if (e.altKey && e.key === "ArrowRight" && n < count - 1) { e.preventDefault(); onMove(1); }
         }}>ฉาก {n + 1}{scene.title ? ` · ${scene.title}` : ""}</span>
-      <button type="button" disabled={!canAdd} title={`เพิ่มช็อตต่อท้ายฉาก ${n + 1}`} aria-label={`เพิ่มช็อตในฉาก ${n + 1}`} onClick={onAdd}><Plus size={12} /></button>
     </div>
-  );
-}
-
-function LineBlock({ shot, line, zoom, dx, onDrag, onDrop, onClick }: BlockDrag & { shot: TimelineShot; line: TimelineLine; zoom: number; onClick: () => void }) {
-  const handlers = useDragX(zoom, { start: () => line.real, move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
-  // Place on the film: the clip starts trimIn seconds before the shot's start; cut at the shot's end.
-  const at = shot.start - shot.trimIn + line.at + dx;
-  const left = Math.max(at, shot.start);
-  const right = Math.min(at + line.seconds, shot.start + shot.seconds);
-  if (right - left < 0.05 && !dx) return null;
-  return (
-    <button type="button" className={x.tlLine} data-real={line.real || undefined} data-dragging={dx ? true : undefined}
-      style={{ left: left * zoom, width: Math.max(0.3, right - left) * zoom }}
-      title={`${line.speaker}: ${line.text}${line.real ? ` · ${line.seconds.toFixed(1)} วิ — ลากเพื่อย้ายในช็อต` : " · ประมาณ (ยังไม่ได้สร้างเสียง)"}`}
-      {...handlers}>
-      <b>{line.speaker}</b> {line.text}
-    </button>
   );
 }
 

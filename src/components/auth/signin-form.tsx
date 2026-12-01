@@ -8,7 +8,7 @@ import { signInAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
 
 export function SignInForm() {
-  const next = useSearchParams().get("next") ?? "/studio"
+  const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signInAction, {})
   const [email, setEmail] = useState(state.email ?? "")
   const [password, setPassword] = useState("")
@@ -36,7 +36,7 @@ export function SignInForm() {
       </form>
 
       <p className="auth-switch">
-        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio" ? `?next=${encodeURIComponent(next)}` : ""}`}>สมัครสมาชิก</Link>
+        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>สมัครสมาชิก</Link>
       </p>
     </div>
   )

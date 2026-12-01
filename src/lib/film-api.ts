@@ -107,7 +107,14 @@ export interface FilmExport {
 }
 
 export interface FilmStory { title: string; logline: string; synopsis: string; theme: string }
-export interface FilmMessage { role: "user" | "assistant"; text: string; shotId: string; target: string; at: string }
+export interface FilmMessage { role: "user" | "assistant"; text: string; shotId: string; target: string; at: string; /** A story outline of an empty episode, to approve before shots. */ outline?: boolean; outlineCard?: FilmOutlineCard }
+/** A story outline: who, where, how it looks, and the scenes in order. */
+export interface FilmOutlineCard {
+  title: string; logline: string; world: string; look: string;
+  characters: { name: string; look: string }[];
+  scenes: { title: string; seconds: number; beat: string }[];
+  keyImages: string[];
+}
 export interface FilmPlan { status: "queued" | "processing" | "failed"; shotId: string; target: string; failureMessage: string | null }
 /** What a chat edit is about: one shot, or that shot's whole scene. */
 export type PlanScope = "shot" | "scene";
@@ -121,6 +128,17 @@ export function sceneGroups(shots: { transition: string }[]): number[][] {
 
 /** Whether a chat message names a position ("ฉาก 2", "ฉาก 2 · ช็อต 1", "scene 2 shot 1"); mirrors the API check. */
 export const POSITION_PATTERN = /(ฉาก|ซีน|scene|ช็อต|ช็อท|ชอต|shot)\s*(ที่)?\s*[0-9๐-๙]+/i;
+/** The episode length a message asks for ("10วิ", "1 นาที", "45 seconds", "๓๐ วินาที"), 5–300 s, or null. */
+export function promptSeconds(text: string): number | null {
+  const m = text.replace(/[๐-๙]/g, (d) => String(d.charCodeAt(0) - 0x0e50)).match(/(\d+(?:\.\d+)?)\s*(วินาที|วิ(?!ดีโอ|ว)|นาที|seconds?|secs?|minutes?|mins?)(?![a-z])/i);
+  if (!m) return null;
+  const n = Number(m[1]) * (/^(นาที|min)/i.test(m[2]) ? 60 : 1);
+  return Number.isFinite(n) && n >= 5 && n <= 300 ? Math.round(n) : null;
+}
+
+/** A message about a character, location or prop rather than a position (mirrors filmElementWords). */
+export const ELEMENT_EDIT_PATTERN = /ตัวละคร|สถานที่|ของสำคัญ|องค์ประกอบ|พร็อพ|\b(characters?|locations?|props?|elements?)\b/i;
+
 /** A message that edits the whole episode (mirrors filmWholePattern on the server). */
 export const WHOLE_EPISODE_PATTERN = /ทุก\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|ทั้ง\s*(เรื่อง|ตอน|หมด|คลิป|วิดีโอ|หนัง)|\b(all|every|each)\s+(the\s+)?(scenes?|shots?)\b|\b(whole|entire)\s+(film|episode|video|movie|story|trailer)\b|(ความยาว|ยาว|length|long).{0,30}?[0-9๐-๙]+\s*(นาที|วินาที|minutes?|mins?|seconds?|secs?)/i;
 
@@ -192,7 +210,7 @@ export const filmApi = {
   removeElement: (elementId: string) => request<void>(`film/elements/${id(elementId)}`, { method: "DELETE" }),
   requestImage: (elementId: string, mode: "generate" | "prepare", idempotencyKey: string) =>
     request<FilmElement>(`film/elements/${id(elementId)}/image`, json("POST", { mode, idempotencyKey })),
-  plan: (projectId: string, body: { prompt: string; targetSeconds?: number; shotId?: string; scope?: PlanScope; idempotencyKey: string }) =>
+  plan: (projectId: string, body: { prompt: string; targetSeconds?: number; shotId?: string; scope?: PlanScope; useOutline?: boolean; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/plan`, json("POST", body)).then(normalize),
   /** Accepts or drops the episode's pending assistant edit. */
   confirmPlan: (projectId: string, body: { pendingId: string; accept: boolean; idempotencyKey: string }) =>

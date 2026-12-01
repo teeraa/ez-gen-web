@@ -10,7 +10,7 @@ export async function AppChrome({ user, extra }: { user: SessionUser; extra?: Re
   const balance = await getPointsBalance(user)
   return (
     <>
-      <AppSidebar user={user} />
+      <AppSidebar />
       <AppTopbar user={user} balance={balance} extra={extra} />
     </>
   )

@@ -2,11 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
-import { signOutAction } from "@/app/(auth)/actions";
-import type { SessionUser } from "@/lib/auth/session";
-import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
-import { NAV_GROUPS, SETTINGS_ITEM, isActive, type NavItem } from "./nav-items";
+import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
+import { DASHBOARD_HREF, NAV_GROUPS, SETTINGS_ITEM, isActive, type NavItem } from "./nav-items";
 import { useShell } from "./shell-frame";
 import s from "./shell.module.css";
 
@@ -40,21 +37,38 @@ function NavLink({ item, path }: { item: NavItem; path: string }) {
   );
 }
 
-export function AppSidebar({ user }: { user: SessionUser }) {
+export function AppSidebar() {
   const path = usePathname();
   const { open, toggleOpen, setMobileOpen } = useShell();
 
   return (
     <>
       <aside id="app-sidebar" className={s.sidebar} aria-label="เมนูหลัก">
-        <Link href="/" className={s.brand} aria-label="Story Flow หน้าแรก">
-          <span className={s.brandMark}>
-            <Sparkles size={17} strokeWidth={1.8} aria-hidden />
-          </span>
-          <span className={s.brandText}>
-            Story <span>Flow</span>
-          </span>
-        </Link>
+        <div className={s.brandRow}>
+          <Link href={DASHBOARD_HREF} className={s.brand} aria-label="Story Flow แดชบอร์ด">
+            <span className={s.brandMark}>
+              <Sparkles size={17} strokeWidth={1.8} aria-hidden />
+            </span>
+            <span className={s.brandText}>
+              Story <span>Flow</span>
+            </span>
+          </Link>
+          <button
+            type="button"
+            className={`${s.iconBtn} ${s.collapseToggle}`}
+            onClick={toggleOpen}
+            // The remembered open state can change before this streamed part hydrates, so the
+            // markup stays the same either way and CSS (frame[data-open]) picks the icon.
+            aria-expanded={open}
+            suppressHydrationWarning
+            aria-controls="app-sidebar"
+            title="ย่อ/ขยายเมนู"
+            aria-label="ขยายหรือย่อเมนู"
+          >
+            <PanelLeftOpen className={s.iconExpand} strokeWidth={1.7} aria-hidden />
+            <PanelLeftClose className={s.iconCollapse} strokeWidth={1.7} aria-hidden />
+          </button>
+        </div>
 
         <nav>
           {NAV_GROUPS.map((group) => (
@@ -71,36 +85,6 @@ export function AppSidebar({ user }: { user: SessionUser }) {
 
         <div className={s.bottom}>
           <NavLink item={SETTINGS_ITEM} path={path} />
-          <button
-            type="button"
-            className={`${s.item} ${s.toggle} ${s.collapseToggle}`}
-            onClick={toggleOpen}
-            // The remembered open state can change before this streamed part hydrates, so the
-            // markup stays the same either way and CSS (frame[data-open]) picks the icon.
-            aria-expanded={open}
-            suppressHydrationWarning
-            aria-controls="app-sidebar"
-            data-tip="ขยายเมนู"
-            aria-label="ขยายหรือย่อเมนู"
-          >
-            <PanelLeftOpen className={s.iconExpand} strokeWidth={1.7} aria-hidden />
-            <PanelLeftClose className={s.iconCollapse} strokeWidth={1.7} aria-hidden />
-            <span className={s.label}>ย่อเมนู</span>
-          </button>
-          <div className={s.account}>
-            <span className={s.avatar} title={user.email}>
-              {initials(user.name)}
-            </span>
-            <span className={s.accountCopy}>
-              <strong>{user.name}</strong>
-              <span>{user.plan}</span>
-            </span>
-            <form action={signOutAction} onSubmit={clearStudioSessionStorage} className={s.signOut} style={{ marginLeft: "auto" }}>
-              <button type="submit" className={s.iconBtn} aria-label="ออกจากระบบ" title="ออกจากระบบ">
-                <LogOut aria-hidden />
-              </button>
-            </form>
-          </div>
         </div>
       </aside>
       <div className={s.backdrop} onClick={() => setMobileOpen(false)} aria-hidden />

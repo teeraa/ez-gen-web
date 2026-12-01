@@ -510,3 +510,104 @@
     transition: none !important;
   }
 }
+
+/* Logo with the collapse toggle beside it; collapsed, the toggle sits under the logo. */
+.brandRow {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.brandRow .brand {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+.frame:not([data-open="true"]) .brandRow {
+  flex-direction: column;
+  align-items: flex-start;
+}
+.frame:not([data-open="true"]) .brandRow .collapseToggle {
+  margin-left: 4px;
+}
+
+/* Account dropdown under the avatar in the navbar. */
+.avatarBtn {
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: box-shadow 0.15s;
+}
+.avatarBtn:hover,
+.avatarBtn[aria-expanded="true"] {
+  box-shadow: 0 0 0 3px var(--sh-accent-soft), 0 0 0 1px var(--sh-accent);
+}
+.profileMenu {
+  width: 270px;
+  padding: 8px;
+}
+.profileHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 8px 4px;
+}
+.profileHead .accountCopy span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.popover p.profilePlan {
+  margin: 0 8px 8px 52px;
+  font-size: 11.5px;
+}
+.menuRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 38px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--sh-text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.menuRow:hover {
+  background: var(--sh-surface-2);
+}
+.menuRow svg {
+  width: 16px;
+  height: 16px;
+  color: var(--sh-muted);
+}
+.profileMenu form {
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--sh-border);
+}
+.menuDanger,
+.menuDanger svg {
+  color: light-dark(#b42318, #ff9d94);
+}
+/* Collapsed rail: the toggle sits under the logo mark, centred like the icons. */
+.frame:not([data-open="true"]) .brandRow {
+  align-items: center;
+  gap: 6px;
+}
+.frame:not([data-open="true"]) .brandRow .collapseToggle {
+  margin-left: 0;
+}
+/* Collapsed rail stacks logo and toggle in a column; the logo must keep its own height there. */
+.frame:not([data-open="true"]) .brandRow .brand {
+  flex: none;
+  width: 100%;
+}

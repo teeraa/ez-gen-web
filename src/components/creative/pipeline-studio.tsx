@@ -42,7 +42,7 @@ export function PipelineStudio() {
   const [character, setCharacter] = useState('');
   const [scene, setScene] = useState('');
   const [dialogue, setDialogue] = useState('');
-  // A Voice-menu voice dubs the dialogue the way films do; none keeps the video model's own voice.
+  // Dialogue is always dubbed with a Voice-menu voice (film style); the video model's own voice is not offered.
   const [voice, setVoice] = useState<CharacterVoiceInput>(NO_VOICE);
   const [reference, setReference] = useState('');
   const [preview, setPreview] = useState('');
@@ -261,6 +261,8 @@ export function PipelineStudio() {
   if (runes(scene) > LIMITS.scene) blockers.push(`ฉากยาวเกิน ${LIMITS.scene} ตัวอักษร`);
   if (runes(dialogue) > LIMITS.dialogue) blockers.push(`บทพูดยาวเกิน ${LIMITS.dialogue} ตัวอักษร`);
   if (dialogue.trim() && modelCap && !modelCap.supportsDialogue) blockers.push('โมเดลนี้ไม่รองรับบทพูด');
+  else if (dialogue.trim() && modelCap && !canVoice) blockers.push('โมเดลนี้พากย์ด้วยเสียงที่เลือกไม่ได้ กรุณาเลือกโมเดลอื่น');
+  else if (dialogue.trim() && canVoice && !wantsVoice) blockers.push('เลือกเสียงพากย์บทพูดก่อน');
   for (const issue of preflight?.result?.issues ?? []) if (!blockers.includes(issue.message)) blockers.push(issue.message);
 
   // Remaining room in the combined budget, from the latest answer (it lags typing by ~350ms).
@@ -585,6 +587,16 @@ export function PipelineStudio() {
                 </span>
               )}
             </div>
+            {canVoice && (
+              <>
+                <CharacterVoicePicker value={voice} onChange={setVoice} disabled={locked} required legend="เสียงพากย์บทพูด (เลือกก่อนพิมพ์บทพูด)" designName={libraryCharacter?.name} />
+                {useVoice && (
+                  <p className={styles.voiceNote}>
+                    พากย์แบบภาพยนตร์: สร้างเสียงก่อน ให้ปากตัวละครขยับตามเสียง แล้วผสมเสียงที่คมชัดลงในวิดีโอ (ใช้แต้มเสียงเพิ่ม)
+                  </p>
+                )}
+              </>
+            )}
             <div className={`${styles.field} ${runes(dialogue) > LIMITS.dialogue || overBudget ? styles.fieldOver : ''}`}>
               <textarea
                 id="pipeline-dialogue"
@@ -592,9 +604,9 @@ export function PipelineStudio() {
                 rows={2}
                 maxLength={roomFor(dialogue, LIMITS.dialogue)}
                 value={dialogue}
-                disabled={locked || (!!modelCap && !modelCap.supportsDialogue && !dialogue)}
+                disabled={locked || (!!modelCap && !modelCap.supportsDialogue && !dialogue) || (canVoice && !wantsVoice && !dialogue)}
                 onChange={(e) => setDialogue(e.target.value)}
-                placeholder={modelCap && !modelCap.supportsDialogue ? 'โมเดลนี้ไม่มีเสียงพูด' : 'สิ่งที่ตัวละครพูด เช่น “สวัสดีค่ะ วันนี้มีของดีมาฝาก”'}
+                placeholder={modelCap && !modelCap.supportsDialogue ? 'โมเดลนี้ไม่มีเสียงพูด' : canVoice && !wantsVoice ? 'เลือกเสียงพากย์ด้านบนก่อน แล้วพิมพ์บทพูด' : 'สิ่งที่ตัวละครพูด เช่น “สวัสดีค่ะ วันนี้มีของดีมาฝาก”'}
               />
               <span className={styles.count}>
                 {runes(dialogue)}/{LIMITS.dialogue}
@@ -608,19 +620,9 @@ export function PipelineStudio() {
                 </button>
               </p>
             )}
-            {dialogue.trim() && canVoice && (
-              <>
-                <CharacterVoicePicker value={voice} onChange={setVoice} disabled={locked} legend="เสียงพากย์บทพูด" noneLabel="เสียงของโมเดล" designName={libraryCharacter?.name} />
-                {useVoice && (
-                  <p className={styles.voiceNote}>
-                    พากย์แบบภาพยนตร์: สร้างเสียงก่อน ให้ปากตัวละครขยับตามเสียง แล้วผสมเสียงที่คมชัดลงในวิดีโอ (ใช้แต้มเสียงเพิ่ม)
-                  </p>
-                )}
-              </>
-            )}
-            {dialogue.trim() && wantsVoice && modelCap && !canVoice && (
+            {dialogue.trim() && modelCap?.supportsDialogue && !canVoice && (
               <p className={styles.hint} role="status">
-                <AlertTriangle aria-hidden /> โมเดลนี้พากย์ด้วยเสียงที่เลือกไม่ได้ วิดีโอจะใช้เสียงของโมเดลแทน
+                <AlertTriangle aria-hidden /> โมเดลนี้พากย์ด้วยเสียงที่เลือกไม่ได้ กรุณาเลือกโมเดลอื่นเพื่อใช้บทพูด
               </p>
             )}
           </section>

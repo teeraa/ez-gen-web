@@ -1,0 +1,66 @@
+// Client for the dashboard and the cross-menu work library (/api/v1/overview).
+// Media URLs are signed for about an hour; url is null when the stored file could not be signed.
+
+import { parseEnvelope, type ParsedResponse } from "./api-envelope.ts";
+
+export type OverviewKind = "image" | "video" | "film_video" | "film_clip" | "film_character" | "voice" | "product";
+export type OverviewMenuKey = "image" | "video" | "film" | "voice" | "marketplace";
+export type OverviewLibraryKind = "film_character" | "film_video" | "voice" | "product";
+
+export interface OverviewItem {
+  id: string;
+  kind: OverviewKind;
+  title: string;
+  subtitle: string;
+  mediaType: "image" | "video" | "audio" | "";
+  url: string | null;
+  expiresAt: string | null;
+  seconds: number;
+  /** The studio page the work was made in. */
+  href: string;
+  createdAt: string;
+}
+
+/** Marketplace counts products: succeeded = on sale, active = draft, failed = archived; extra = shops. */
+export interface OverviewMenu {
+  key: OverviewMenuKey;
+  total: number;
+  succeeded: number;
+  failed: number;
+  active: number;
+  extra: number;
+  samples: OverviewItem[];
+}
+
+export interface Overview { menus: OverviewMenu[] }
+export interface OverviewLibraryPage { items: OverviewItem[]; total: number; page: number; limit: number }
+
+export class OverviewApiError extends Error {
+  constructor(message: string, readonly status: number, readonly code: string) { super(message); }
+}
+
+async function call<T>(path: string, signal?: AbortSignal): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/proxy/${path}`, { cache: "no-store", signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new OverviewApiError("การเชื่อมต่อขาดหาย กรุณาลองใหม่", 0, "NETWORK_ERROR");
+  }
+  let body: ParsedResponse | null = null;
+  try { body = parseEnvelope(await res.json()); } catch { /* handled below */ }
+  if (!res.ok || !body) {
+    const message = body?.message && /[฀-๿]/.test(body.message) ? body.message : "โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่";
+    throw new OverviewApiError(message, res.status, body?.errorCode ?? "REQUEST_FAILED");
+  }
+  return body.data as T;
+}
+
+export const overviewApi = {
+  dashboard: (signal?: AbortSignal) => call<Overview>("overview", signal),
+  library: (q: { kind: OverviewLibraryKind; q?: string; page?: number; limit?: number }, signal?: AbortSignal) => {
+    const p = new URLSearchParams({ kind: q.kind, page: String(q.page ?? 1), limit: String(q.limit ?? 20) });
+    if (q.q?.trim()) p.set("q", q.q.trim());
+    return call<OverviewLibraryPage>(`overview/library?${p.toString()}`, signal);
+  },
+};

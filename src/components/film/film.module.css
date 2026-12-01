@@ -1207,3 +1207,142 @@
   opacity: 0.5;
   text-decoration: line-through;
 }
+
+/* A story outline keeps its sections and lists on their own lines. */
+.aiBody p[data-outline] {
+  white-space: pre-line;
+}
+
+/* Story outline card in the chat. */
+.outline {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--f-border);
+  border-radius: 12px;
+  background: var(--f-card);
+}
+.outline header {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.outline header small {
+  color: var(--f-muted);
+  font-size: 11.5px;
+}
+.outline h4 {
+  margin: 0;
+  font-size: 15.5px;
+  line-height: 1.4;
+}
+.outline header p,
+.aiBody .outline header p {
+  margin: 2px 0 0;
+  color: var(--f-muted);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.outline section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--f-border);
+}
+.outline h5 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  color: var(--f-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.outline ul,
+.outline ol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.outlineCast li {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.outlineCast b {
+  font-size: 13.5px;
+}
+.outlineCast span {
+  color: var(--f-muted);
+}
+.outlineFacts p,
+.aiBody .outlineFacts p {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.outlineFacts svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--f-muted);
+}
+.outlineFacts b {
+  margin-right: 4px;
+}
+.outlineScenes li {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.outlineNo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 999px;
+  background: var(--f-card-2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.outlineScenes small {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--f-card-2);
+  color: var(--f-muted);
+  font-size: 11px;
+}
+.outlineScenes p,
+.aiBody .outlineScenes p {
+  margin: 1px 0 0;
+  color: var(--f-muted);
+  font-size: 13px;
+}
+.outlineImages li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.outlineImages li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.65em;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--f-muted);
+}

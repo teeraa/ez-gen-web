@@ -2,27 +2,26 @@ import {
   AudioLines,
   Clapperboard,
   Film,
-  House,
+  ImagePlus,
   Images,
+  LayoutDashboard,
   ListChecks,
   Palette,
   Plug,
   Scissors,
   ScrollText,
   Settings,
-  ShoppingBag,
   Sparkles,
   Store,
   Wand2,
   type LucideIcon,
 } from "lucide-react";
-import { DIRECTOR_MENU_ENABLED } from "@/lib/features";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Match the path exactly instead of as a prefix (for "/" and "/studio"). */
+  /** Match the path exactly instead of as a prefix (for "/studio"). */
   exact?: boolean;
   /** Shown in the menu but not clickable yet (feature in development). */
   disabled?: boolean;
@@ -33,41 +32,27 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-const DIRECTOR_ITEM: NavItem = { href: "/studio/director", label: "ผู้กำกับ", icon: Clapperboard };
+export const DASHBOARD_HREF = "/studio/dashboard";
 
-// One menu for every signed-in page, grouped by what the user is doing:
-// make something → manage the reusable pieces → find finished work.
+// One menu for every signed-in page: make something, then the pieces and finished work to reuse.
 export const NAV_GROUPS: NavGroup[] = [
   {
     label: "สร้าง",
     items: [
-      { href: "/", label: "หน้าแรก", icon: House, exact: true },
+      { href: DASHBOARD_HREF, label: "แดชบอร์ด", icon: LayoutDashboard },
+      { href: "/studio/images", label: "สร้างภาพ", icon: ImagePlus },
       { href: "/studio", label: "สร้างวิดีโอ", icon: Sparkles, exact: true },
-      { href: "/studio/images", label: "ภาพ / สินค้า", icon: ShoppingBag },
-      ...(DIRECTOR_MENU_ENABLED ? [DIRECTOR_ITEM] : []),
       { href: "/studio/film", label: "ภาพยนตร์", icon: Film },
-      { href: "/studio/ai-editor", label: "AI ตัดต่อ", icon: Scissors },
-      { href: "/studio/voice", label: "เสียง", icon: AudioLines },
+      { href: "/studio/marketplace", label: "Marketplace", icon: Store },
     ],
   },
   {
-    label: "คลังองค์ประกอบ",
-    items: [
-      { href: "/studio/skills", label: "สกิล", icon: Wand2 },
-      { href: "/studio/styles", label: "สไตล์ภาพ", icon: Palette },
-      { href: "/studio/prompts", label: "Prompt", icon: ScrollText },
-      { href: "/studio/mcp", label: "MCP", icon: Plug, disabled: true },
-    ],
-  },
-  {
-    label: "ขายของ",
-    items: [{ href: "/studio/marketplace", label: "Marketplace", icon: Store }],
-  },
-  {
-    label: "ผลงาน",
+    label: "องค์ประกอบ",
     items: [
       { href: "/studio/library", label: "คลังผลงาน", icon: Images },
-      { href: "/studio/jobs", label: "งานที่สร้าง", icon: ListChecks },
+      { href: "/studio/skills", label: "สกิล", icon: Wand2 },
+      { href: "/studio/prompts", label: "Prompt", icon: ScrollText },
+      { href: "/studio/voice", label: "เสียง", icon: AudioLines },
     ],
   },
 ];
@@ -76,7 +61,11 @@ export const SETTINGS_ITEM: NavItem = { href: "/studio/settings", label: "ตั
 
 // Pages that still exist but are no longer in the menu keep their title in the navbar.
 const UNLISTED_ITEMS: NavItem[] = [
-  ...(DIRECTOR_MENU_ENABLED ? [] : [DIRECTOR_ITEM]),
+  { href: "/studio/director", label: "ผู้กำกับ", icon: Clapperboard },
+  { href: "/studio/ai-editor", label: "AI ตัดต่อ", icon: Scissors },
+  { href: "/studio/styles", label: "สไตล์ภาพ", icon: Palette },
+  { href: "/studio/jobs", label: "งานที่สร้าง", icon: ListChecks },
+  { href: "/studio/mcp", label: "MCP", icon: Plug },
   { href: "/studio/projects", label: "โปรเจกต์", icon: Clapperboard },
   { href: "/studio/story-flow", label: "เรื่องยาว", icon: Clapperboard },
   { href: "/studio/characters", label: "ตัวละคร", icon: Sparkles },

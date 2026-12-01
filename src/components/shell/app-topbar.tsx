@@ -3,10 +3,12 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ChevronRight, Menu, Plus } from "lucide-react";
+import { ChevronRight, LogOut, Menu, Plus, Settings } from "lucide-react";
+import { signOutAction } from "@/app/(auth)/actions";
 import type { SessionUser } from "@/lib/auth/session";
 import type { PointsBalance } from "@/lib/points";
 import { POINTS_CHANGED_EVENT, fetchPointsBalance } from "@/lib/points-client";
+import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
 import { initials } from "./app-sidebar";
 import { currentLabel, currentPage } from "./nav-items";
 import { useShell } from "./shell-frame";
@@ -42,12 +44,10 @@ function useLiveBalance(initial: PointsBalance): PointsBalance {
   return balance;
 }
 
-function PointsMenu({ balance: initial }: { balance: PointsBalance }) {
-  const balance = useLiveBalance(initial);
+/** Open state of a popover that closes on an outside click or Escape. */
+function usePopover() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const shown = balance.unavailable ? "—" : formatPoints(balance.points);
-
   useEffect(() => {
     if (!open) return;
     const onDown = (event: MouseEvent) => {
@@ -61,6 +61,13 @@ function PointsMenu({ balance: initial }: { balance: PointsBalance }) {
       document.removeEventListener("keydown", onKey);
     };
   }, [open]);
+  return { open, setOpen, box };
+}
+
+function PointsMenu({ balance: initial }: { balance: PointsBalance }) {
+  const balance = useLiveBalance(initial);
+  const { open, setOpen, box } = usePopover();
+  const shown = balance.unavailable ? "—" : formatPoints(balance.points);
 
   return (
     <div className={s.points} ref={box}>
@@ -87,6 +94,37 @@ function PointsMenu({ balance: initial }: { balance: PointsBalance }) {
           <button type="button" className={s.topupBtn} disabled>
             เติมพอยต์ (เร็ว ๆ นี้)
           </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProfileMenu({ user }: { user: SessionUser }) {
+  const { open, setOpen, box } = usePopover();
+  return (
+    <div className={s.points} ref={box}>
+      <button type="button" className={`${s.avatar} ${s.topAvatar} ${s.avatarBtn}`} onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-haspopup="menu" aria-label={`บัญชี ${user.name}`} title={user.email}>
+        {initials(user.name)}
+      </button>
+      {open && (
+        <div className={`${s.popover} ${s.profileMenu}`} role="menu" aria-label="บัญชีของคุณ">
+          <div className={s.profileHead}>
+            <span className={s.avatar} aria-hidden>{initials(user.name)}</span>
+            <span className={s.accountCopy}>
+              <strong>{user.name}</strong>
+              <span>{user.email}</span>
+            </span>
+          </div>
+          <p className={s.profilePlan}>แพ็กเกจ {user.plan}</p>
+          <Link href="/studio/settings" className={s.menuRow} role="menuitem" onClick={() => setOpen(false)}>
+            <Settings aria-hidden /> ตั้งค่าบัญชี
+          </Link>
+          <form action={signOutAction} onSubmit={clearStudioSessionStorage}>
+            <button type="submit" className={`${s.menuRow} ${s.menuDanger}`} role="menuitem">
+              <LogOut aria-hidden /> ออกจากระบบ
+            </button>
+          </form>
         </div>
       )}
     </div>
@@ -125,9 +163,7 @@ export function AppTopbar({ user, balance, extra }: { user: SessionUser; balance
         </Link>
         <ThemeToggle />
         <PointsMenu balance={balance} />
-        <span className={`${s.avatar} ${s.topAvatar}`} title={user.email} aria-label={`บัญชี ${user.name}`}>
-          {initials(user.name)}
-        </span>
+        <ProfileMenu user={user} />
       </div>
     </header>
   );

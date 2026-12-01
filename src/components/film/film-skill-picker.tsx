@@ -9,7 +9,20 @@ import { FILM_SKILLS_MAX, type FilmSkill } from "@/lib/film-api";
 import { skillIcon } from "@/components/workbench/skill-icons";
 import s from "./film-skills.module.css";
 
-export function FilmSkillPicker({ chosen, disabled, saving, onChange }: {
+type Section = "camera" | "genre" | "animation" | "mine";
+const SECTIONS: { id: Section; label: string }[] = [
+  { id: "camera", label: "กล้องและการถ่าย" },
+  { id: "genre", label: "แนวหนัง" },
+  { id: "animation", label: "อนิเมะและการ์ตูน" },
+  { id: "mine", label: "ของฉัน" },
+];
+const DRAWN = ["anime", "3d", "watercolor", "clay"];
+const sectionOf = (it: SkillItem): Section => (it.filmCategory ? it.filmCategory : "mine");
+const suits = (it: SkillItem, style: string) => !it.filmStyles?.length || it.filmStyles.includes(style);
+
+export function FilmSkillPicker({ style, chosen, disabled, saving, onChange }: {
+  /** The series art style: skills made for it come first, the rest go under "สไตล์อื่น". */
+  style: string;
   chosen: FilmSkill[];
   disabled: boolean;
   saving: boolean;
@@ -19,6 +32,7 @@ export function FilmSkillPicker({ chosen, disabled, saving, onChange }: {
   const [items, setItems] = useState<SkillItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<Section | "all">("all");
   const box = useRef<HTMLDivElement>(null);
   const ids = chosen.map((c) => c.id);
 
@@ -67,8 +81,12 @@ export function FilmSkillPicker({ chosen, disabled, saving, onChange }: {
           {!items && !error && <p className={s.muted}><LoaderCircle size={13} className={s.spin} /> กำลังโหลดสกิล…</p>}
           {error && <p className={s.muted}>{error} <button type="button" className={s.link} onClick={() => { setError(null); setAttempt((n) => n + 1); }}>ลองใหม่</button></p>}
           {items?.length === 0 && <p className={s.muted}>ยังไม่มีสกิลภาพยนตร์</p>}
-          <ul className={s.list}>
-            {items?.map((it) => {
+          {items && items.length > 0 && (() => {
+            // Drawn styles open on the animation section first; live action on camera work.
+            const order = DRAWN.includes(style) ? ["animation", "genre", "camera", "mine"] : ["camera", "genre", "animation", "mine"];
+            const sections = SECTIONS.filter((sec) => items.some((it) => sectionOf(it) === sec.id)).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+            const shown = items.filter((it) => tab === "all" || sectionOf(it) === tab);
+            const row = (it: SkillItem) => {
               const on = ids.includes(it.id);
               const Icon = skillIcon(it.icon);
               return (
@@ -80,8 +98,34 @@ export function FilmSkillPicker({ chosen, disabled, saving, onChange }: {
                   </button>
                 </li>
               );
-            })}
-          </ul>
+            };
+            const others = shown.filter((it) => !suits(it, style));
+            return (
+              <>
+                <div className={s.tabs} role="tablist" aria-label="หมวดสกิล">
+                  <button type="button" role="tab" aria-selected={tab === "all"} onClick={() => setTab("all")}>ทั้งหมด</button>
+                  {sections.map((sec) => <button key={sec.id} type="button" role="tab" aria-selected={tab === sec.id} onClick={() => setTab(sec.id)}>{sec.label}</button>)}
+                </div>
+                <div className={s.scroll}>
+                  {sections.filter((sec) => tab === "all" || tab === sec.id).map((sec) => {
+                    const list = shown.filter((it) => sectionOf(it) === sec.id && suits(it, style));
+                    return list.length > 0 && (
+                      <section key={sec.id} className={s.group}>
+                        {tab === "all" && <h6>{sec.label}</h6>}
+                        <ul className={s.list}>{list.map(row)}</ul>
+                      </section>
+                    );
+                  })}
+                  {others.length > 0 && (
+                    <section className={s.group} data-other>
+                      <h6>สไตล์อื่น <small>ทำมาสำหรับสไตล์ภาพอื่น อาจไม่เข้ากับเรื่องนี้</small></h6>
+                      <ul className={s.list}>{others.map(row)}</ul>
+                    </section>
+                  )}
+                </div>
+              </>
+            );
+          })()}
           <Link href="/studio/skills" className={s.manage}><Settings2 size={13} /> สร้างหรือแก้สกิลในเมนูสกิล</Link>
         </div>
       )}

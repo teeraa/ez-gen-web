@@ -29,6 +29,9 @@ export interface SkillItem {
   output: SkillOutput;
   /** Film skills only: English guidance for the film planner ("" otherwise). */
   directive: string;
+  /** Film skills: the picker section ("" = the user's own) and the series art styles it suits ([] = every style). */
+  filmCategory?: "" | "camera" | "genre" | "animation";
+  filmStyles?: string[];
   builtIn: boolean;
   forkedFromId: string | null;
   version: number;
