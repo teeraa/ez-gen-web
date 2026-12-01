@@ -10,7 +10,7 @@ import type { ModelId } from '@/types/api';
 import { pipelineFailureMessage } from '@/lib/pipeline-failure';
 import { estimateDialogueSeconds, mayExceedThaiDialogueDuration } from '@/lib/dialogue-timing';
 import { getPipelineProgress } from '@/lib/pipeline-progress';
-import { type Asset } from '@/lib/creative-api';
+import { creativeApi, type Asset } from '@/lib/creative-api';
 import { orderedRatios, QUICK_DURATIONS, rankModels, recommendDuration } from '@/lib/studio-recommend';
 import { PipelineCharacterPicker } from './pipeline-character-picker';
 import { CharacterVoicePicker } from '@/components/voice/character-voice-picker';
@@ -53,6 +53,8 @@ export function PipelineStudio() {
   // null = follow the recommendation (draft on when the model offers it).
   const [draftChoice, setDraftChoice] = useState<boolean | null>(null);
   const modelTouched = useRef(false);
+  // The recent video whose settings fill the form; its saved character is reused, not redrawn.
+  const [basedOn, setBasedOn] = useState<Pipeline | null>(null);
 
   // ── server state ──────────────────────────────────────────────────────────
   const [cap, setCap] = useState<PipelineCapabilities | null>(null);
@@ -382,8 +384,39 @@ export function PipelineStudio() {
       setBusy(false);
     }
   }
+  // Opens a recent video with everything it was made from, so a new run only changes what is edited.
+  // A saved character is picked from the library: the next run reuses that picture instead of
+  // generating a new one; scene, dialogue, voice and settings come back as they were.
+  async function editFrom(item: Pipeline) {
+    if (locked) return;
+    selectJob(item);
+    setBasedOn(item);
+    setError('');
+    setFinalError('');
+    clearReference();
+    setCharacter(item.characterPrompt ?? '');
+    setScene(item.scenePrompt ?? '');
+    setDialogue(item.dialogue ?? '');
+    setVoice(item.voice ? voiceInputOf(item.voice) : NO_VOICE);
+    if (item.aspectRatio) setRatio(item.aspectRatio);
+    if (item.durationSeconds) setDuration(item.durationSeconds);
+    if (item.modelId) { modelTouched.current = true; setModelId(item.modelId as ModelId); }
+    setDraftChoice(item.isDraft ?? null);
+    setLibraryCharacter(null);
+    if (item.characterAssetId) {
+      setSource('library');
+      try {
+        const asset = await creativeApi.asset(item.characterAssetId);
+        setLibraryCharacter(asset);
+      } catch {
+        // The saved character was removed: fall back to describing it again.
+        setSource('upload');
+      }
+    } else setSource('upload');
+  }
   function startNew() {
     if (pending || pendingFinal || busy || uploading) return;
+    setBasedOn(null);
     selectJob(null);
     setCharacter('');
     setScene('');
@@ -475,6 +508,17 @@ export function PipelineStudio() {
               <button type="button" className={styles.linkBtn} disabled={busy} onClick={() => void sendFinal(pendingFinal)}>
                 {busy ? 'กำลังส่ง…' : 'ส่งคำขอเดิมอีกครั้ง'}
               </button>
+            </div>
+          )}
+
+          {basedOn && (
+            <div className={styles.notice} role="status">
+              <strong>แก้จากงาน “{(basedOn.scenePrompt || basedOn.characterPrompt || 'วิดีโอ').slice(0, 40)}”</strong>
+              <span>
+                {source === 'library' && libraryCharacter ? 'ใช้ตัวละครเดิมจากคลัง ไม่สร้างภาพตัวละครใหม่ · ' : ''}
+                แก้เฉพาะส่วนที่ต้องการ แล้วกดสร้าง ระบบจะสร้างวิดีโอใหม่จากรายละเอียดนี้
+              </span>
+              <button type="button" className={styles.linkBtn} disabled={locked} onClick={startNew}>เริ่มใหม่ทั้งหมด</button>
             </div>
           )}
 
@@ -945,7 +989,7 @@ export function PipelineStudio() {
             <ul>
               {jobs.slice(0, 4).map((item) => (
                 <li key={item.id}>
-                  <button type="button" className={`${styles.historyCard} ${item.id === job?.id ? styles.historyOn : ''}`} disabled={locked} onClick={() => selectJob(item)} aria-label={`ดูงาน ${item.scenePrompt.slice(0, 40)}`}>
+                  <button type="button" className={`${styles.historyCard} ${item.id === job?.id ? styles.historyOn : ''}`} disabled={locked} onClick={() => void editFrom(item)} aria-label={`เปิดงานพร้อมรายละเอียดการสร้าง ${item.scenePrompt.slice(0, 40)}`}>
                     <span className={styles.thumb}>
                       {item.videoMediaUrl ? (
                         // A frame ~1s in: the first frame is often black or a fade-in.
