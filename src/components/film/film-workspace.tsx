@@ -5,14 +5,14 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
-  AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Eye, Film, HelpCircle, Link2, LoaderCircle, MapPin, Maximize2, Minus,
-  MessagesSquare, Mic, Music, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
+  AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Eye, Film, HelpCircle, Link2, LoaderCircle, MapPin,
+  MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
 } from "lucide-react";
 import { ShotArt } from "@/components/director/shot-art";
 import { useConfirm } from "@/components/director/use-confirm";
 import { CreateModal } from "@/components/director/modal";
 import { FilmPlayer } from "./film-player";
-import { FilmTimeline, ZOOM_MAX, ZOOM_MIN, clampZoom, type MusicPatch, type ShotState } from "./film-timeline";
+import { FilmTimeline, type MusicPatch, type ShotState } from "./film-timeline";
 import { ElementEditor, type ElementEditorTarget } from "./element-editor";
 import { FilmExportPanel } from "./film-export-panel";
 import { FilmSteps, NextStep, stepBlockers, type FilmStep } from "./film-steps";
@@ -846,30 +846,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <button type="button" className={x.playBtn} disabled={!hasClip} aria-label={playing ? "หยุด" : "เล่นทั้งเรื่อง"} title={hasClip ? "เล่น/หยุด (Space)" : "ยังไม่มีคลิป"} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
                       <span className={x.timecode}>{clock(Math.floor(time))} / {clock(total)}</span>
                     </div>
-                    <div className={x.viewTools} role="toolbar" aria-label="เครื่องมือ timeline">
-                    {ep.music && (
-                      <details className={x.musicPop}>
-                        <summary className={x.tlTool} title={`เพลงประกอบ: ${ep.music.name} · กดเพื่อตั้งเสียง จุดเริ่ม และความยาว`}>
-                          <Music size={14} aria-hidden /> <span>{ep.music.name}</span> <small>{Math.round((musicVolume ?? ep.music.volume) * 100)}%</small>
-                        </summary>
-                        <MusicBar music={ep.music} volume={musicVolume ?? ep.music.volume} total={total} busy={busy.includes("music")}
-                          onVolume={setMusicVolume} onVolumeDone={saveMusicVolume} onPatch={patchMusic}
-                          onReplace={() => musicInput.current?.click()} onRemove={removeMusic} />
-                      </details>
-                    )}
-                    <span className={x.helpTip} tabIndex={0} role="note" aria-label="วิธีใช้ timeline" title="คลิกหรือลากไม้บรรทัดเพื่อเลื่อนตำแหน่ง
-ลากช็อต/ฉากเพื่อสลับลำดับ
-ลากขอบช็อตเพื่อตัดหัว-ท้าย
-ปุ่ม + ระหว่างช็อต/ฉากเพื่อแทรก
-ลากเพลงเพื่อย้าย ลากขอบเพลงเพื่อตัด
-Ctrl/⌘ + ล้อเมาส์เพื่อซูม
-Space เล่น/หยุด"><HelpCircle size={16} aria-hidden /></span>
-                      <span className={x.tlZoomGroup}>
-                        <button type="button" aria-label="ซูมออก" title="ซูม timeline ออก (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom <= ZOOM_MIN} onClick={() => setZoom(clampZoom(zoom / 1.4))}><Minus size={13} aria-hidden /></button>
-                        <button type="button" aria-label="ซูมเข้า" title="ซูม timeline เข้า (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom >= ZOOM_MAX} onClick={() => setZoom(clampZoom(zoom * 1.4))}><Plus size={13} aria-hidden /></button>
-                      </span>
-                      <button type="button" className={x.tlTool} title="ย่อ/ขยาย timeline ให้เห็นทั้งเรื่อง" onClick={() => { const w = document.querySelector<HTMLElement>("[data-film-timeline]")?.clientWidth ?? 800; setZoom(clampZoom((w - 120) / Math.max(total + 4, 10))); }}><Maximize2 size={12} aria-hidden /> พอดีจอ</button>
-                    </div>
+
                     <div className={x.shotBox} aria-label={`สร้างวิดีโอ ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
                       <span className={x.shotWho}>
                         <b>ฉาก {sceneOf + 1} · ช็อต {shotInScene}</b>
@@ -1086,6 +1063,23 @@ Space เล่น/หยุด"><HelpCircle size={16} aria-hidden /></span>
                     onMoveScene={moveScene}
                     onMusic={patchMusic}
                     onZoom={setZoom}
+                    musicTools={ep.music ? (
+                      <details className={x.musicPop}>
+                        <summary className={x.tlTool} aria-label="ตั้งค่าเพลง" title={`เพลงประกอบ: ${ep.music.name} · กดเพื่อตั้งเสียง จุดเริ่ม และความยาว`}>
+                          <Settings2 size={12} aria-hidden /><small>{Math.round((musicVolume ?? ep.music.volume) * 100)}%</small>
+                        </summary>
+                        <MusicBar music={ep.music} volume={musicVolume ?? ep.music.volume} total={total} busy={busy.includes("music")}
+                          onVolume={setMusicVolume} onVolumeDone={saveMusicVolume} onPatch={patchMusic}
+                          onReplace={() => musicInput.current?.click()} onRemove={removeMusic} />
+                      </details>
+                    ) : null}
+                    help={<span className={x.helpTip} tabIndex={0} role="note" aria-label="วิธีใช้ timeline" title="คลิกหรือลากไม้บรรทัดเพื่อเลื่อนตำแหน่ง
+ลากช็อต/ฉากเพื่อสลับลำดับ
+ลากขอบช็อตเพื่อตัดหัว-ท้าย
+ปุ่ม + ระหว่างช็อต/ฉากเพื่อแทรก
+ลากเพลงเพื่อย้าย ลากขอบเพลงเพื่อตัด
+Ctrl/⌘ + ล้อเมาส์เพื่อซูม
+Space เล่น/หยุด"><HelpCircle size={16} aria-hidden /></span>}
                   />
                 </div>
 

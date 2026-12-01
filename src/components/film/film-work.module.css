@@ -2585,3 +2585,81 @@
   top: calc(100% + 6px);
   bottom: auto;
 }
+/* The make row never pushes the create button off screen: tools stay compact, the shot box
+   keeps to the right and drops to its own line only when there is no room. */
+.makeRow {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.makeRow > .shotBox {
+  margin-left: auto;
+  flex: 0 1 auto;
+}
+.viewTools .musicPop > summary span {
+  max-width: 90px;
+}
+@media (max-width: 1500px) {
+  .viewTools .musicPop > summary span {
+    display: none;
+  }
+}
+/* v5: zoom, fit and help live in the timeline's top-left corner; music settings in the music lane name. */
+.tl {
+  grid-template-columns: 128px minmax(0, 1fr);
+}
+.tlHeads span.tlCorner {
+  gap: 2px;
+  padding: 0 4px;
+  background: var(--f-card-2);
+}
+.tlCorner button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--f-text);
+}
+.tlCorner button:hover:not(:disabled) {
+  border-color: var(--f-border);
+  background: var(--f-card);
+  color: var(--f-primary);
+}
+.tlCorner button:disabled {
+  opacity: 0.35;
+}
+.tlCorner .helpTip {
+  width: 24px;
+  height: 22px;
+  margin-left: auto;
+}
+.tlHeads span[data-lane="music"] {
+  justify-content: space-between;
+  gap: 4px;
+  padding-right: 4px;
+}
+.tlHeads .musicPop > summary {
+  height: 22px;
+  padding: 0 6px;
+  gap: 3px;
+  border: 1px solid var(--f-border);
+  border-radius: 6px;
+  font-size: 11px;
+}
+.tlHeads .musicPop > .musicBar {
+  left: 0;
+  right: auto;
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+/* Taller timeline lanes; the player above takes the rest of the height, so it shrinks a little. */
+.tl {
+  --tl-rows: 30px 36px 72px 36px 40px;
+}
+.tlAddScene:not([data-lane="scene"]) {
+  top: 18px;
+  height: 36px;
+}

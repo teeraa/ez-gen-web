@@ -3,9 +3,9 @@
 // music. Clicking or dragging the ruler scrubs and the playhead follows playback. Shots and scenes
 // reorder by dragging and "+" between them inserts a new one; every shot's edges trim its clip
 // (later shots ripple), and the music moves along the film with edges that cut its head and its
-// length. Ctrl/⌘ + wheel zooms; zoom buttons sit with the player's transport.
+// length. Ctrl/⌘ + wheel zooms; zoom and fit sit in the corner above the lane names.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link2, MessagesSquare, Music, Plus } from "lucide-react";
+import { Link2, Maximize2, MessagesSquare, Minus, Music, Plus } from "lucide-react";
 import { musicSpan } from "./music-preview";
 import x from "./film-work.module.css";
 
@@ -27,9 +27,9 @@ export interface TimelineShot {
 export interface TimelineScene { start: number; seconds: number; title: string; first: number; targeted: boolean }
 
 const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
-export const ZOOM_MIN = 8;
-export const ZOOM_MAX = 64;
-export const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
+const ZOOM_MIN = 8;
+const ZOOM_MAX = 64;
+const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
 const round = (n: number) => Math.round(n * 10) / 10;
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 const DRAG_PX = 5;
@@ -70,7 +70,7 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
@@ -78,6 +78,9 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
   musicMovable: boolean;
   /** The music is uploading or saving. */
   musicBusy: boolean;
+  /** Music settings shown in the music lane's name cell, and a help tip for the corner. */
+  musicTools?: ReactNode;
+  help?: ReactNode;
   onSelect: (i: number) => void; onSeek: (t: number) => void;
   /** A click on a scene's label: selects the whole scene. */
   onSelectScene?: (n: number) => void;
@@ -131,6 +134,23 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
     fitted.current = true;
     zoomRef.current.onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
   }, [total]);
+  // The zoom that shows the whole film.
+  const fit = () => {
+    const el = scroller.current;
+    if (!el || total <= 0) return;
+    onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
+    el.scrollLeft = 0;
+  };
+  // Buttons zoom around the playhead so it stays where the user is looking.
+  const zoomBy = (factor: number) => {
+    const el = scroller.current;
+    const next = clampZoom(zoom * factor);
+    if (next === zoom) return;
+    const px = el ? time * zoom - el.scrollLeft : 0;
+    onZoom(next);
+    if (el) requestAnimationFrame(() => { el.scrollLeft = Math.max(0, time * next - px); });
+  };
+
   // Keep the playhead in view while playing.
   useEffect(() => {
     const el = scroller.current;
@@ -172,8 +192,15 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
   return (
     <div className={x.tl} data-film-timeline data-dragging={drag ? drag.kind : undefined}>
       <div className={x.tlHeads}>
-        <span data-lane="ruler" />
-        {LANES.map(([id, label]) => <span key={id} data-lane={id}>{label}</span>)}
+        <span data-lane="ruler" className={x.tlCorner} role="toolbar" aria-label="ซูม timeline">
+          <button type="button" aria-label="ซูมออก" title="ซูมออก (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(1 / 1.4)}><Minus size={13} aria-hidden /></button>
+          <button type="button" aria-label="ซูมเข้า" title="ซูมเข้า (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(1.4)}><Plus size={13} aria-hidden /></button>
+          <button type="button" aria-label="พอดีจอ" title="พอดีจอ · เห็นทั้งเรื่อง" onClick={fit}><Maximize2 size={12} aria-hidden /></button>
+          {help}
+        </span>
+        {LANES.map(([id, label]) => (
+          <span key={id} data-lane={id}>{label}{id === "music" && musicTools}</span>
+        ))}
       </div>
       <div className={x.tlScroll} ref={scroller}>
         <div className={x.tlCanvas} style={{ width }}>
