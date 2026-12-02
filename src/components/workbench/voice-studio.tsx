@@ -195,7 +195,7 @@ export function VoiceStudio() {
               <input type="range" min={0.5} max={2} step={0.1} value={speed} onChange={(e) => setSpeed(Number(e.target.value))} />
               <output>{speed.toFixed(1)}×</output>
             </label>
-            <label className={w.range}>ระดับเสียง
+            <label className={w.range}>โทนเสียง (สูง-ต่ำ)
               <input type="range" min={-6} max={6} step={1} value={pitch} onChange={(e) => setPitch(Number(e.target.value))} />
               <output>{pitch > 0 ? `+${pitch}` : pitch}</output>
             </label>

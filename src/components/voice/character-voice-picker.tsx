@@ -116,7 +116,7 @@ export function CharacterVoicePicker({ value, onChange, disabled, required, desi
           <label>ความเร็ว {(value.speed ?? 1).toFixed(1)}x
             <input type="range" min={0.5} max={2} step={0.1} value={value.speed ?? 1} onChange={(e) => onChange({ ...value, speed: Number(e.target.value) })} />
           </label>
-          <label>ระดับเสียง {value.pitch ?? 0}
+          <label>โทนเสียง (สูง-ต่ำ) {(value.pitch ?? 0) > 0 ? `+${value.pitch}` : value.pitch ?? 0}
             <input type="range" min={-12} max={12} step={1} value={value.pitch ?? 0} onChange={(e) => onChange({ ...value, pitch: Number(e.target.value) })} />
           </label>
           {missing && <small className={`${v.note} ${v.warn}`}>เสียงนี้ถูกลบจากเมนูเสียงแล้ว กรุณาเลือกเสียงใหม่</small>}
@@ -159,7 +159,7 @@ export function CharacterVoicePicker({ value, onChange, disabled, required, desi
             </label>
           ))}
           {history !== null && history.length > 0 && !value.templateId && !required && <small className={`${v.note} ${v.warn}`}>ยังไม่ได้เลือก — ถ้าบันทึกตอนนี้ ตัวละครจะไม่มีเสียง</small>}
-          {history !== null && <small className={v.note}>ใช้เสียง อารมณ์ ความเร็ว และระดับเสียงเดียวกับรายการที่เลือก แสดง 20 รายการล่าสุด</small>}
+          {history !== null && <small className={v.note}>ใช้เสียง อารมณ์ ความเร็ว และโทนเสียงเดียวกับรายการที่เลือก แสดง 20 รายการล่าสุด</small>}
         </div>
       )}
 
