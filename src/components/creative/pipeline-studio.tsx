@@ -11,6 +11,7 @@ import { pipelineFailureMessage } from '@/lib/pipeline-failure';
 import { estimateDialogueSeconds, mayExceedThaiDialogueDuration } from '@/lib/dialogue-timing';
 import { getPipelineProgress } from '@/lib/pipeline-progress';
 import { creativeApi, type Asset } from '@/lib/creative-api';
+import { visualStyles } from '@/lib/character-design';
 import { orderedRatios, QUICK_DURATIONS, rankModels, recommendDuration } from '@/lib/studio-recommend';
 import { PipelineCharacterPicker } from './pipeline-character-picker';
 import { CharacterVoicePicker } from '@/components/voice/character-voice-picker';
@@ -32,6 +33,11 @@ const IDEAS = [
   { label: 'ฉากแอ็กชัน', prompt: 'ชักกระบี่ออกจากฝักช้า ๆ บนยอดเขาท่ามกลางหมอก ใบไม้ปลิว กล้องดันเข้าใบหน้า แสงยามเย็น' },
 ];
 
+// The pipeline's own style options. "auto" is dropped: the video request requires an explicit
+// style, and cinematic_realistic (people as filmed actors) is the default, kept unchanged.
+const VIDEO_STYLES = visualStyles.filter((s) => s.value !== 'auto');
+const DEFAULT_STYLE = 'cinematic_realistic';
+
 const runes = (text: string) => Array.from(text).length;
 const modeLabel = (value: Pipeline) => (value.isDraft ? 'แบบร่าง 480p' : value.sourceDraftId ? 'ฉบับสมบูรณ์ 1080p' : 'วิดีโอ');
 
@@ -42,6 +48,7 @@ export function PipelineStudio() {
   const [character, setCharacter] = useState('');
   const [scene, setScene] = useState('');
   const [dialogue, setDialogue] = useState('');
+  const [visualStyle, setVisualStyle] = useState<string>(DEFAULT_STYLE);
   // Dialogue is always dubbed with a Voice-menu voice (film style); the video model's own voice is not offered.
   const [voice, setVoice] = useState<CharacterVoiceInput>(NO_VOICE);
   const [reference, setReference] = useState('');
@@ -125,6 +132,7 @@ export function PipelineStudio() {
         if (draft.aspectRatio === '9:16' || draft.aspectRatio === '16:9') setRatio(draft.aspectRatio);
         if ([5, 8, 10].includes(draft.durationSeconds)) setDuration(draft.durationSeconds);
         if (typeof draft.draft === 'boolean') setDraftChoice(draft.draft);
+        if (VIDEO_STYLES.some((s) => s.value === draft.visualStyle)) setVisualStyle(draft.visualStyle);
       }
       const savedFinal = restorePipelineFinal(JSON.parse(sessionStorage.getItem(finalKey) ?? 'null'));
       if (savedFinal) setPendingFinal(savedFinal);
@@ -139,6 +147,7 @@ export function PipelineStudio() {
         setRatio(restored.aspectRatio);
         setDuration(restored.durationSeconds);
         setDraftChoice(restored.draft === true);
+        if (VIDEO_STYLES.some((s) => s.value === restored.visualStyle)) setVisualStyle(restored.visualStyle);
       }
     } catch {}
     setReady(true);
@@ -146,9 +155,9 @@ export function PipelineStudio() {
   useEffect(() => {
     if (ready)
       try {
-        sessionStorage.setItem(draftKey, JSON.stringify({ character, scene, dialogue }));
+        sessionStorage.setItem(draftKey, JSON.stringify({ character, scene, dialogue, visualStyle }));
       } catch {}
-  }, [character, scene, dialogue, ready]);
+  }, [character, scene, dialogue, visualStyle, ready]);
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview);
   }, [preview]);
@@ -223,14 +232,14 @@ export function PipelineStudio() {
       scenePrompt: scene,
       ...(dialogue ? { dialogue } : {}),
       ...(useVoice ? { voice } : {}),
-      visualStyle: 'cinematic_realistic',
+      visualStyle,
       aspectRatio: ratio,
       durationSeconds: duration,
       modelId,
       quality: 'standard',
       ...(draft ? { draft: true } : {}),
     }),
-    [source, libraryCharacter, reference, character, scene, dialogue, useVoice, voice, ratio, duration, modelId, draft],
+    [source, libraryCharacter, reference, character, scene, dialogue, useVoice, voice, visualStyle, ratio, duration, modelId, draft],
   );
   const bodyKey = JSON.stringify(requestBody);
   useEffect(() => {
@@ -421,6 +430,7 @@ export function PipelineStudio() {
     setCharacter('');
     setScene('');
     setDialogue('');
+    setVisualStyle(DEFAULT_STYLE);
     setVoice(NO_VOICE);
     setLibraryCharacter(null);
     clearReference();
@@ -692,6 +702,16 @@ export function PipelineStudio() {
             <div className={styles.blockHead}>
               <h2 id="sec-settings">ตั้งค่าวิดีโอ</h2>
             </div>
+
+            <div className={styles.settingLabel}>สไตล์วิดีโอ</div>
+            <div className={styles.durations} role="radiogroup" aria-label="สไตล์วิดีโอ">
+              {VIDEO_STYLES.map((s) => (
+                <button type="button" role="radio" key={s.value} aria-checked={visualStyle === s.value} disabled={locked} className={styles.chip} onClick={() => setVisualStyle(s.value)}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <p className={styles.meta}>สมจริง = คนแสดงจริง · การ์ตูน/อนิเมะ/ภาพวาด/ดินปั้น เหมาะกับสัตว์หรือคาแรกเตอร์ที่ไม่ใช่คน</p>
 
             <div className={styles.settingLabel}>โมเดล</div>
             <div className={styles.models} role="radiogroup" aria-label="โมเดล">
