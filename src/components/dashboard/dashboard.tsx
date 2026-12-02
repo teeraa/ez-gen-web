@@ -3,9 +3,9 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, AudioLines, Film, ImagePlus, LayoutDashboard, Pause, Play, Plus, RefreshCw, RotateCcw, Sparkles, Store, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, AudioLines, Film, ImagePlus, LayoutDashboard, LoaderCircle, Pause, Play, Plus, RefreshCw, RotateCcw, Sparkles, Store, X, type LucideIcon } from "lucide-react";
 import { formatVoiceDuration } from "@/lib/voice-api";
-import { overviewApi, type Overview, type OverviewItem, type OverviewMenu, type OverviewMenuKey, type OverviewPoints, type OverviewPointsRange } from "@/lib/overview-api";
+import { overviewApi, type Overview, type OverviewFailedItem, type OverviewItem, type OverviewMenu, type OverviewMenuKey, type OverviewPoints, type OverviewPointsRange } from "@/lib/overview-api";
 import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import d from "./dashboard.module.css";
@@ -35,6 +35,7 @@ const RANGES: { key: OverviewPointsRange; label: string; caption: string }[] = [
   { key: "year", label: "ปี", caption: "5 ปีล่าสุด" },
 ];
 const nf = new Intl.NumberFormat("th-TH");
+const df = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
 
 export function Dashboard() {
@@ -43,6 +44,7 @@ export function Dashboard() {
   const [reload, setReload] = useState(0);
   const [playing, setPlaying] = useState<string | null>(null);
   const [filter, setFilter] = useState<OverviewMenuKey | "all">("all");
+  const [showFailed, setShowFailed] = useState(false);
 
   const [range, setRange] = useState<OverviewPointsRange>("day");
   const [points, setPoints] = useState<OverviewPoints | null>(null);
@@ -129,13 +131,13 @@ export function Dashboard() {
             </div>
           </div>
           {data && failed > 0 ? (
-            <Link href="/studio/jobs" className={d.retry}>
+            <button type="button" className={d.retry} onClick={() => setShowFailed(true)}>
               <div>
                 <b>{nf.format(failed)} งานไม่สำเร็จ</b>
-                <small>เปิดดูและลองสร้างซ้ำได้</small>
+                <small>เปิดดูรายการและลองสร้างซ้ำได้</small>
               </div>
-              <span className={d.retryGo}><RotateCcw aria-hidden />ลองใหม่</span>
-            </Link>
+              <span className={d.retryGo}><RotateCcw aria-hidden />ดูรายการ</span>
+            </button>
           ) : data ? (
             <div className={d.allGood}>
               <b>ไม่มีงานค้าง</b>
@@ -186,6 +188,73 @@ export function Dashboard() {
         <VoicePanel menu={byKey("voice")} loading={!data} playing={playing} onPlay={setPlaying} />
         <MarketplacePanel menu={byKey("marketplace")} loading={!data} />
       </section>
+
+      {showFailed && <FailedModal count={failed} onClose={() => setShowFailed(false)} />}
+    </div>
+  );
+}
+
+function FailedModal({ count, onClose }: { count: number; onClose: () => void }) {
+  const [items, setItems] = useState<OverviewFailedItem[] | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    overviewApi.failed(controller.signal).then((d) => setItems(d.items), (e: unknown) => {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setError(e instanceof Error ? e.message : "โหลดรายการไม่สำเร็จ");
+    });
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  return (
+    <div className={d.backdrop} onClick={onClose}>
+      <div className={d.modal} role="dialog" aria-modal="true" aria-label="งานที่ไม่สำเร็จ" onClick={(e) => e.stopPropagation()}>
+        <header className={d.modalHead}>
+          <div>
+            <h2>งานที่ไม่สำเร็จ</h2>
+            <p>{nf.format(count)} งาน · กดเพื่อเปิดและลองสร้างซ้ำ</p>
+          </div>
+          <button type="button" className={d.modalClose} onClick={onClose} aria-label="ปิด"><X aria-hidden /></button>
+        </header>
+        <div className={d.modalBody}>
+          {error ? <p className={d.chartMsg}>{error}</p>
+            : !items ? <div className={d.modalLoading}><LoaderCircle aria-hidden /> กำลังโหลด…</div>
+              : items.length === 0 ? <p className={d.stripEmpty}>ไม่พบรายการงานที่ไม่สำเร็จ</p>
+                : (
+                  <ul className={d.failedList}>
+                    {items.map((it) => (
+                      <li key={`${it.menu}:${it.id}`} data-menu={it.menu}>
+                        <Link href={it.href} className={d.failedItem} onClick={onClose}>
+                          <span className={d.failedTag}>{MENUS[it.menu].label}</span>
+                          <span className={d.failedText}>
+                            <b>{it.title}</b>
+                            {it.reason && <small>{it.reason}</small>}
+                            <time>{df.format(new Date(it.createdAt))}</time>
+                          </span>
+                          <ArrowUpRight className={d.failedGo} aria-hidden />
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+        </div>
+        <footer className={d.modalFoot}>
+          <Link href="/studio/jobs" className={w.secondary} onClick={onClose}>ดูประวัติทั้งหมด <ArrowUpRight aria-hidden /></Link>
+        </footer>
+      </div>
     </div>
   );
 }
@@ -242,6 +311,7 @@ function niceAxis(max: number): { top: number; ticks: number[] } {
 }
 
 function PointsChart({ data, error, range, onRange, onRetry }: { data: OverviewPoints | null; error: string; range: OverviewPointsRange; onRange: (r: OverviewPointsRange) => void; onRetry: () => void }) {
+  const [hover, setHover] = useState<number | null>(null);
   const caption = RANGES.find((r) => r.key === range)?.caption ?? "";
   const totals = (data?.buckets ?? []).map((b) => b.image + b.video + b.film + b.voice);
   const axis = niceAxis(totals.length ? Math.max(...totals) : 0);
@@ -275,12 +345,14 @@ function PointsChart({ data, error, range, onRange, onRetry }: { data: OverviewP
             <div className={d.yAxis}>
               {[...axis.ticks].reverse().map((t) => <span key={t}>{nf.format(Math.round(t))}</span>)}
             </div>
-            <div className={d.plot} role="img" aria-label={plotLabel}>
+            <div className={d.plot} role="img" aria-label={plotLabel} onMouseLeave={() => setHover(null)}>
               {!data ? <span className={`${d.skel} ${d.plotSkel}`} />
                 : data.buckets.map((b, i) => {
                   const t = totals[i];
                   return (
-                    <div key={b.start} className={d.col} title={`${b.label} · ${nf.format(t)} pt`}>
+                    <div key={b.start} className={d.col} data-on={hover === i || undefined}
+                      tabIndex={t > 0 ? 0 : -1} aria-label={t > 0 ? `${b.label} ใช้ ${nf.format(t)} คะแนน` : undefined}
+                      onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)}>
                       {t > 0 && (
                         <div className={d.stack} style={{ height: `${(t / axis.top) * 100}%` }}>
                           {SERIES.map((k) => b[k] > 0 && <span key={k} data-menu={k} style={{ height: `${(b[k] / t) * 100}%` }} />)}
@@ -289,6 +361,17 @@ function PointsChart({ data, error, range, onRange, onRetry }: { data: OverviewP
                     </div>
                   );
                 })}
+              {data && hover !== null && totals[hover] > 0 && (
+                <div className={d.tip} style={{ left: `${Math.min(88, Math.max(12, ((hover + 0.5) / data.buckets.length) * 100))}%` }}>
+                  <b>{data.buckets[hover].label}</b>
+                  <ul>
+                    {SERIES.map((k) => data.buckets[hover][k] > 0 && (
+                      <li key={k} data-menu={k}><span>{MENUS[k].label}</span><b>{nf.format(data.buckets[hover][k])} pt</b></li>
+                    ))}
+                  </ul>
+                  <div className={d.tipTotal}><span>รวม</span><b>{nf.format(totals[hover])} pt</b></div>
+                </div>
+              )}
               {data && !hasData && <p className={d.plotEmpty}>ยังไม่มีการใช้คะแนนในช่วงนี้</p>}
             </div>
             <div className={d.xAxis}>

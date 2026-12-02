@@ -1,7 +1,7 @@
 /* Page area inside the shared app shell (components/shell). The sidebar and navbar styles
    live with those components so every signed-in page looks the same. */
 .content {
-  max-width: 1500px;
+  max-width: 1760px;
   margin: 0 auto;
   padding: 26px 24px 44px;
 }

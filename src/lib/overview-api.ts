@@ -41,6 +41,10 @@ export interface OverviewPointBucket { start: string; label: string; image: numb
 export interface OverviewPointMenu { key: OverviewMenuKey; points: number }
 export interface OverviewPoints { range: OverviewPointsRange; total: number; buckets: OverviewPointBucket[]; byMenu: OverviewPointMenu[] }
 
+/** One unfinished job, for the dashboard's failed-work modal. */
+export interface OverviewFailedItem { id: string; menu: "image" | "video" | "film"; title: string; reason: string; href: string; createdAt: string }
+export interface OverviewFailed { items: OverviewFailedItem[] }
+
 export class OverviewApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); }
 }
@@ -65,6 +69,7 @@ async function call<T>(path: string, signal?: AbortSignal): Promise<T> {
 export const overviewApi = {
   dashboard: (signal?: AbortSignal) => call<Overview>("overview", signal),
   points: (range: OverviewPointsRange, signal?: AbortSignal) => call<OverviewPoints>(`overview/points?range=${range}`, signal),
+  failed: (signal?: AbortSignal) => call<OverviewFailed>("overview/failed", signal),
   library: (q: { kind: OverviewLibraryKind; q?: string; page?: number; limit?: number }, signal?: AbortSignal) => {
     const p = new URLSearchParams({ kind: q.kind, page: String(q.page ?? 1), limit: String(q.limit ?? 20) });
     if (q.q?.trim()) p.set("q", q.q.trim());
