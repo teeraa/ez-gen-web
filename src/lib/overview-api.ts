@@ -35,6 +35,12 @@ export interface OverviewMenu {
 export interface Overview { menus: OverviewMenu[] }
 export interface OverviewLibraryPage { items: OverviewItem[]; total: number; page: number; limit: number }
 
+export type OverviewPointsRange = "day" | "month" | "year";
+/** One period of the point-usage chart: net points each generation menu spent. */
+export interface OverviewPointBucket { start: string; label: string; image: number; video: number; film: number; voice: number }
+export interface OverviewPointMenu { key: OverviewMenuKey; points: number }
+export interface OverviewPoints { range: OverviewPointsRange; total: number; buckets: OverviewPointBucket[]; byMenu: OverviewPointMenu[] }
+
 export class OverviewApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); }
 }
@@ -58,6 +64,7 @@ async function call<T>(path: string, signal?: AbortSignal): Promise<T> {
 
 export const overviewApi = {
   dashboard: (signal?: AbortSignal) => call<Overview>("overview", signal),
+  points: (range: OverviewPointsRange, signal?: AbortSignal) => call<OverviewPoints>(`overview/points?range=${range}`, signal),
   library: (q: { kind: OverviewLibraryKind; q?: string; page?: number; limit?: number }, signal?: AbortSignal) => {
     const p = new URLSearchParams({ kind: q.kind, page: String(q.page ?? 1), limit: String(q.limit ?? 20) });
     if (q.q?.trim()) p.set("q", q.q.trim());

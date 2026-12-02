@@ -1,39 +1,52 @@
 "use client";
-// แดชบอร์ด — what every creation menu has made, how much finished or failed, and a few recent
-// results of each that jump straight to the menu they came from.
+// แดชบอร์ด — สรุปงานทุกเมนู งานที่ทำค้างไว้ การใช้คะแนนแยกตามเมนู และผลงานล่าสุด
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowUpRight, AudioLines, CheckCircle2, Clock3, Film, ImagePlus, Layers, LayoutDashboard, Pause, Play, RefreshCw, Sparkles, Store, XCircle, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, AudioLines, Film, ImagePlus, LayoutDashboard, Pause, Play, Plus, RefreshCw, RotateCcw, Sparkles, Store, type LucideIcon } from "lucide-react";
 import { formatVoiceDuration } from "@/lib/voice-api";
-import { overviewApi, type Overview, type OverviewItem, type OverviewMenu, type OverviewMenuKey } from "@/lib/overview-api";
+import { overviewApi, type Overview, type OverviewItem, type OverviewMenu, type OverviewMenuKey, type OverviewPoints, type OverviewPointsRange } from "@/lib/overview-api";
 import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import d from "./dashboard.module.css";
 
 interface MenuInfo {
   label: string; href: string; icon: LucideIcon; unit: string; create: string;
-  /** Labels of succeeded / active / failed for this menu. */
-  states: [string, string, string];
 }
 
 const MENUS: Record<OverviewMenuKey, MenuInfo> = {
-  image: { label: "สร้างภาพ", href: "/studio/images", icon: ImagePlus, unit: "ภาพ", create: "สร้างภาพ", states: ["สำเร็จ", "กำลังสร้าง", "ไม่สำเร็จ"] },
-  video: { label: "สร้างวิดีโอ", href: "/studio", icon: Sparkles, unit: "วิดีโอ", create: "สร้างวิดีโอ", states: ["สำเร็จ", "กำลังสร้าง", "ไม่สำเร็จ"] },
-  film: { label: "ภาพยนตร์", href: "/studio/film", icon: Film, unit: "งาน", create: "เปิดภาพยนตร์", states: ["สำเร็จ", "กำลังสร้าง", "ไม่สำเร็จ"] },
-  voice: { label: "เสียง", href: "/studio/voice", icon: AudioLines, unit: "เสียง", create: "สร้างเสียง", states: ["สำเร็จ", "กำลังสร้าง", "ไม่สำเร็จ"] },
-  marketplace: { label: "Marketplace", href: "/studio/marketplace", icon: Store, unit: "สินค้า", create: "เปิด Marketplace", states: ["วางขาย", "ฉบับร่าง", "เลิกขาย"] },
+  image: { label: "สร้างภาพ", href: "/studio/images", icon: ImagePlus, unit: "ภาพ", create: "สร้างภาพ" },
+  video: { label: "สร้างวิดีโอ", href: "/studio", icon: Sparkles, unit: "วิดีโอ", create: "สร้างวิดีโอ" },
+  film: { label: "ภาพยนตร์", href: "/studio/film", icon: Film, unit: "งาน", create: "เปิดภาพยนตร์" },
+  voice: { label: "เสียง", href: "/studio/voice", icon: AudioLines, unit: "เสียง", create: "สร้างเสียง" },
+  marketplace: { label: "Marketplace", href: "/studio/marketplace", icon: Store, unit: "สินค้า", create: "เปิด Marketplace" },
 };
 const ORDER: OverviewMenuKey[] = ["image", "video", "film", "voice", "marketplace"];
 // Generation menus; Marketplace lists products, which are not generated, so it stays out of the totals.
 const MADE: OverviewMenuKey[] = ["image", "video", "film", "voice"];
+// Latest-work filter chips, and the stacking order of the point-usage chart (bottom → top).
+const FILTERS: OverviewMenuKey[] = ["image", "video", "film"];
+// Chart series = the four generation menus the point-usage endpoint reports (bottom → top).
+type ChartMenu = "film" | "video" | "image" | "voice";
+const SERIES: ChartMenu[] = ["film", "video", "image", "voice"];
+const RANGES: { key: OverviewPointsRange; label: string; caption: string }[] = [
+  { key: "day", label: "วัน", caption: "14 วันล่าสุด" },
+  { key: "month", label: "เดือน", caption: "12 เดือนล่าสุด" },
+  { key: "year", label: "ปี", caption: "5 ปีล่าสุด" },
+];
 const nf = new Intl.NumberFormat("th-TH");
+const pct = (n: number, of: number) => (of > 0 ? Math.round((n / of) * 100) : 0);
 
 export function Dashboard() {
   const [data, setData] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
   const [playing, setPlaying] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OverviewMenuKey | "all">("all");
+
+  const [range, setRange] = useState<OverviewPointsRange>("day");
+  const [points, setPoints] = useState<OverviewPoints | null>(null);
+  const [pointsError, setPointsError] = useState("");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,73 +58,159 @@ export function Dashboard() {
     return () => controller.abort();
   }, [reload]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    setPoints(null);
+    setPointsError("");
+    overviewApi.points(range, controller.signal).then(setPoints, (e: unknown) => {
+      if (e instanceof DOMException && e.name === "AbortError") return;
+      setPointsError(e instanceof Error ? e.message : "โหลดการใช้คะแนนไม่สำเร็จ");
+    });
+    return () => controller.abort();
+  }, [range, reload]);
+
   const menus = ORDER.map((key) => data?.menus.find((m) => m.key === key)).filter((m): m is OverviewMenu => !!m);
+  const byKey = (k: OverviewMenuKey) => menus.find((m) => m.key === k);
   const made = menus.filter((m) => MADE.includes(m.key));
   const sum = (pick: (m: OverviewMenu) => number) => made.reduce((n, m) => n + pick(m), 0);
   const total = sum((m) => m.total);
   const done = sum((m) => m.succeeded);
   const failed = sum((m) => m.failed);
-  const active = sum((m) => m.active);
   const finished = done + failed;
-  // The newest pictures and clips of every menu, for the showcase strip at the top.
+  // The newest pictures and clips of every menu, for the continue card and the showcase strip.
   const recent = menus.flatMap((m) => m.samples.filter((it) => it.url && it.mediaType !== "audio").map((it) => ({ ...it, menu: m.key })))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+  const cont = recent.find((r) => r.menu === "film") ?? recent[0];
+  const shown = filter === "all" ? recent : recent.filter((r) => r.menu === filter);
 
   return (
-    <div className={w.page}>
+    <div className={`${w.page} ${d.root}`}>
       <WorkbenchHead preview={false} icon={<LayoutDashboard aria-hidden />} title="แดชบอร์ด"
-        description="ภาพรวมงานที่สร้างในทุกเมนู สำเร็จและไม่สำเร็จเท่าไหร่ พร้อมผลงานล่าสุด"
+        description="ภาพรวมงานทุกเมนู งานที่ค้างไว้ การใช้คะแนน และผลงานล่าสุด"
         actions={<button type="button" className={w.secondary} onClick={() => setReload((n) => n + 1)} disabled={!data && !error}><RefreshCw aria-hidden />รีเฟรช</button>} />
 
       {error && (
         <p className={d.alert} role="alert">{error} <button type="button" className={w.secondary} onClick={() => setReload((n) => n + 1)}>ลองใหม่</button></p>
       )}
 
-      <section className={d.stats} aria-label="สรุปงานที่สร้าง" aria-busy={!data}>
-        <Stat icon={Layers} label="งานที่สร้างทั้งหมด" value={data ? total : null} />
-        <Stat icon={CheckCircle2} tone="done" label="สำเร็จ" value={data ? done : null} share={finished ? done / finished : undefined} note={finished ? `${Math.round((done / finished) * 100)}% ของงานที่จบแล้ว` : undefined} />
-        <Stat icon={Clock3} tone="active" label="กำลังสร้าง" value={data ? active : null} />
-        <Stat icon={XCircle} tone="failed" label="ไม่สำเร็จ" value={data ? failed : null} share={finished ? failed / finished : undefined} />
+      <section className={d.top} aria-label="สรุปและงานที่ค้างไว้">
+        {!data ? <span className={`${d.hero} ${d.skel}`} /> : cont ? (
+          <Link href={cont.href} className={d.hero} data-menu={cont.menu} title={cont.subtitle ? `${cont.title} · ${cont.subtitle}` : cont.title}>
+            <Media item={cont} />
+            <span className={d.heroTag}>{MENUS[cont.menu].label}</span>
+            <div className={d.heroBody}>
+              <small>ทำต่อจากเดิม</small>
+              <b>{cont.title}</b>
+              {cont.subtitle && <span>{cont.subtitle}</span>}
+              <span className={d.heroGo}>ทำต่อ <ArrowUpRight aria-hidden /></span>
+            </div>
+          </Link>
+        ) : (
+          <div className={d.hero} data-empty>
+            <div className={d.heroWelcome}>
+              <Sparkles aria-hidden />
+              <b>เริ่มสร้างผลงานชิ้นแรกของคุณ</b>
+              <p>เลือกเมนูด้านล่างเพื่อเริ่มสร้างภาพ วิดีโอ หรือภาพยนตร์</p>
+              <Link href="/studio/film" className={w.primary}><Plus aria-hidden />สร้างใหม่</Link>
+            </div>
+          </div>
+        )}
+
+        <aside className={d.side}>
+          <div className={d.summary} aria-busy={!data}>
+            <Donut value={finished ? done / finished : 0} ready={!!data} />
+            <div className={d.summaryText}>
+              <small>งานทั้งหมด</small>
+              <b>{data ? nf.format(total) : "–"}</b>
+              <ul>
+                <li data-tone="done"><span>สำเร็จ</span><b>{data ? nf.format(done) : "–"}</b></li>
+                <li data-tone="failed"><span>ไม่สำเร็จ</span><b>{data ? nf.format(failed) : "–"}</b></li>
+              </ul>
+            </div>
+          </div>
+          {data && failed > 0 ? (
+            <Link href="/studio/jobs" className={d.retry}>
+              <div>
+                <b>{nf.format(failed)} งานไม่สำเร็จ</b>
+                <small>เปิดดูและลองสร้างซ้ำได้</small>
+              </div>
+              <span className={d.retryGo}><RotateCcw aria-hidden />ลองใหม่</span>
+            </Link>
+          ) : data ? (
+            <div className={d.allGood}>
+              <b>ไม่มีงานค้าง</b>
+              <small>ทุกงานที่จบแล้วสำเร็จเรียบร้อย</small>
+            </div>
+          ) : (
+            <span className={`${d.retry} ${d.skel}`} />
+          )}
+        </aside>
       </section>
+
+      <section className={d.section} aria-label="เริ่มสร้าง">
+        <h2 className={d.sectionTitle}>เริ่มสร้าง</h2>
+        <div className={d.quick}>
+          {ORDER.map((key) => <QuickTile key={key} menu={byKey(key)} info={MENUS[key]} menuKey={key} loading={!data} />)}
+        </div>
+      </section>
+
+      <PointsChart data={points} error={pointsError} range={range} onRange={setRange}
+        onRetry={() => setReload((n) => n + 1)} />
 
       {(!data || recent.length > 0) && (
         <section className={d.section} aria-label="ผลงานล่าสุด">
-          <h2 className={d.sectionTitle}>ผลงานล่าสุด</h2>
+          <div className={d.sectionHead}>
+            <h2 className={d.sectionTitle}>ผลงานล่าสุด</h2>
+            {data && (
+              <div className={d.chips} role="tablist" aria-label="กรองตามเมนู">
+                <button type="button" role="tab" aria-selected={filter === "all"} data-on={filter === "all" || undefined} onClick={() => setFilter("all")}>ทั้งหมด</button>
+                {FILTERS.map((k) => <button key={k} type="button" role="tab" aria-selected={filter === k} data-on={filter === k || undefined} onClick={() => setFilter(k)}>{k === "image" ? "ภาพ" : k === "video" ? "วิดีโอ" : "ภาพยนตร์"}</button>)}
+              </div>
+            )}
+          </div>
           <div className={d.strip}>
-            {data ? recent.map((it) => (
-              <Link key={`${it.kind}:${it.id}`} href={it.href} className={d.shot} data-menu={it.menu} title={it.subtitle ? `${it.title} · ${it.subtitle}` : it.title}>
-                <Media item={it} />
-                <span className={d.shotTag}>{MENUS[it.menu].label}</span>
-                <span className={d.shotText}><b>{it.title}</b>{it.subtitle && <small>{it.subtitle}</small>}</span>
-              </Link>
-            )) : Array.from({ length: 4 }, (_, i) => <span key={i} className={`${d.shot} ${d.skel}`} />)}
+            {!data ? Array.from({ length: 4 }, (_, i) => <span key={i} className={`${d.shot} ${d.skel}`} />)
+              : shown.length === 0 ? <p className={d.stripEmpty}>ยังไม่มีผลงานในหมวดนี้</p>
+                : shown.map((it) => (
+                  <Link key={`${it.kind}:${it.id}`} href={it.href} className={d.shot} data-menu={it.menu} title={it.subtitle ? `${it.title} · ${it.subtitle}` : it.title}>
+                    <Media item={it} />
+                    <span className={d.shotTag}>{MENUS[it.menu].label}</span>
+                    <span className={d.shotText}><b>{it.title}</b>{it.subtitle && <small>{it.subtitle}</small>}</span>
+                  </Link>
+                ))}
           </div>
         </section>
       )}
 
-      <section className={d.section} aria-label="แต่ละเมนู">
-        <h2 className={d.sectionTitle}>แต่ละเมนู</h2>
-        <div className={d.grid}>
-          {(data ? menus : ORDER.map((key) => ({ key, total: 0, succeeded: 0, failed: 0, active: 0, extra: 0, samples: [] }))).map((m) => (
-            <MenuCard key={m.key} menu={m} loading={!data} playing={playing} onPlay={setPlaying} />
-          ))}
-        </div>
+      <section className={d.panels} aria-label="เสียงและ Marketplace">
+        <VoicePanel menu={byKey("voice")} loading={!data} playing={playing} onPlay={setPlaying} />
+        <MarketplacePanel menu={byKey("marketplace")} loading={!data} />
       </section>
     </div>
   );
 }
 
-function Stat({ icon: Icon, label, value, tone, note, share }: { icon: LucideIcon; label: string; value: number | null; tone?: "done" | "active" | "failed"; note?: string; share?: number }) {
+function Donut({ value, ready }: { value: number; ready: boolean }) {
+  const p = Math.round(value * 100);
   return (
-    <div className={d.stat} data-tone={tone}>
-      <div className={d.statTop}>
-        <span>{label}</span>
-        <Icon aria-hidden />
-      </div>
-      {value === null ? <span className={d.skel} style={{ width: 64, height: 32 }} /> : <b>{nf.format(value)}</b>}
-      {share !== undefined && <i className={d.statBar}><i style={{ width: `${Math.round(share * 100)}%` }} /></i>}
-      {note && <small>{note}</small>}
+    <div className={d.donut} style={{ "--p": ready ? p : 0 } as React.CSSProperties} role="img" aria-label={ready ? `สำเร็จ ${p}%` : "กำลังโหลด"}>
+      <span>{ready ? `${p}%` : "–"}</span>
     </div>
+  );
+}
+
+function QuickTile({ menu, info, menuKey, loading }: { menu: OverviewMenu | undefined; info: MenuInfo; menuKey: OverviewMenuKey; loading: boolean }) {
+  const Icon = info.icon;
+  const count = menu?.total ?? 0;
+  const sub = loading ? "" : menuKey === "marketplace"
+    ? `${nf.format(count)} ${info.unit}${menu?.extra ? ` · ${nf.format(menu.extra)} ร้าน` : ""}`
+    : `${nf.format(count)} ${info.unit}`;
+  return (
+    <Link href={info.href} className={d.tileLink} data-menu={menuKey}>
+      <span className={d.tileIcon}><Icon aria-hidden /></span>
+      <b>{info.label}</b>
+      {loading ? <span className={d.skel} style={{ width: 54, height: 12 }} /> : <small>{sub}</small>}
+    </Link>
   );
 }
 
@@ -131,47 +230,115 @@ function Media({ item }: { item: OverviewItem }) {
   return <span className={d.noMedia}>{item.title.slice(0, 60)}</span>;
 }
 
-function MenuCard({ menu, loading, playing, onPlay }: { menu: OverviewMenu; loading: boolean; playing: string | null; onPlay: (id: string | null) => void }) {
-  const info = MENUS[menu.key];
-  const Icon = info.icon;
-  const parts = [
-    { tone: "done", label: info.states[0], n: menu.succeeded },
-    { tone: "active", label: info.states[1], n: menu.active },
-    { tone: "failed", label: info.states[2], n: menu.failed },
-  ] as const;
-  const [first, ...rest] = menu.samples;
-  return (
-    <article className={d.card} data-menu={menu.key}>
-      <header className={d.cardHead}>
-        <span className={d.cardIcon}><Icon aria-hidden /></span>
-        <div>
-          <h3>{info.label}</h3>
-          <p><b>{loading ? "–" : nf.format(menu.total)}</b> {info.unit}{menu.key === "marketplace" && !loading ? ` · ${nf.format(menu.extra)} ร้าน` : ""}</p>
-        </div>
-        <Link href={info.href} className={d.go} aria-label={`ไปที่${info.label}`}>เปิดเมนู <ArrowUpRight aria-hidden /></Link>
-      </header>
+// niceAxis rounds the tallest bar up to an even four-tick scale, so the gridlines land on round numbers.
+function niceAxis(max: number): { top: number; ticks: number[] } {
+  if (max <= 0) return { top: 4, ticks: [0, 1, 2, 3, 4] };
+  const rough = max / 4;
+  const pow = Math.pow(10, Math.floor(Math.log10(rough)));
+  const n = rough / pow;
+  const step = (n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : n <= 7.5 ? 7.5 : 10) * pow;
+  const top = step * 4;
+  return { top, ticks: [0, step, step * 2, step * 3, top] };
+}
 
-      <div className={d.bar} role="img" aria-label={parts.map((p) => `${p.label} ${p.n}`).join(" · ")}>
-        {menu.total > 0 && parts.map((p) => p.n > 0 && <i key={p.tone} data-tone={p.tone} style={{ flexGrow: p.n }} />)}
+function PointsChart({ data, error, range, onRange, onRetry }: { data: OverviewPoints | null; error: string; range: OverviewPointsRange; onRange: (r: OverviewPointsRange) => void; onRetry: () => void }) {
+  const caption = RANGES.find((r) => r.key === range)?.caption ?? "";
+  const totals = (data?.buckets ?? []).map((b) => b.image + b.video + b.film + b.voice);
+  const axis = niceAxis(totals.length ? Math.max(...totals) : 0);
+  const topMenu = data?.byMenu[0];
+  const hasData = !!data && data.total > 0;
+  const plotLabel = hasData && data ? `คะแนนที่ใช้ ${caption} รวม ${nf.format(data.total)} คะแนน` : "ยังไม่มีการใช้คะแนน";
+
+  return (
+    <section className={`${d.card} ${d.chartCard}`} aria-label="การใช้คะแนน">
+      <div className={d.chartHead}>
+        <div>
+          <h2 className={d.sectionTitle}>การใช้คะแนน</h2>
+          <p className={d.chartSub}>แยกตามเมนู · {caption}</p>
+        </div>
+        <div className={d.toggle} role="tablist" aria-label="ช่วงเวลา">
+          {RANGES.map((r) => (
+            <button key={r.key} type="button" role="tab" aria-selected={range === r.key} data-on={range === r.key || undefined} onClick={() => onRange(r.key)}>{r.label}</button>
+          ))}
+        </div>
       </div>
+
       <ul className={d.legend}>
-        {parts.map((p) => <li key={p.tone} data-tone={p.tone}><span>{p.label}</span><b>{loading ? "–" : nf.format(p.n)}</b></li>)}
+        {SERIES.map((k) => <li key={k} data-menu={k}>{MENUS[k].label}</li>)}
       </ul>
 
-      {loading ? (
-        <div className={d.mosaic} aria-hidden><span className={`${d.tile} ${d.skel}`} /><span className={`${d.tile} ${d.skel}`} /><span className={`${d.tile} ${d.skel}`} /></div>
-      ) : !first ? (
-        <div className={d.empty}>
-          <Icon aria-hidden />
-          <p>ยังไม่มีผลงานในเมนูนี้</p>
-          <Link href={info.href} className={w.secondary}>{info.create} <ArrowUpRight aria-hidden /></Link>
+      {error ? (
+        <p className={d.chartMsg}>{error} <button type="button" className={w.secondary} onClick={onRetry}>ลองใหม่</button></p>
+      ) : (
+        <div className={d.chartBody}>
+          <div className={d.chartPlot}>
+            <div className={d.yAxis}>
+              {[...axis.ticks].reverse().map((t) => <span key={t}>{nf.format(Math.round(t))}</span>)}
+            </div>
+            <div className={d.plot} role="img" aria-label={plotLabel}>
+              {!data ? <span className={`${d.skel} ${d.plotSkel}`} />
+                : data.buckets.map((b, i) => {
+                  const t = totals[i];
+                  return (
+                    <div key={b.start} className={d.col} title={`${b.label} · ${nf.format(t)} pt`}>
+                      {t > 0 && (
+                        <div className={d.stack} style={{ height: `${(t / axis.top) * 100}%` }}>
+                          {SERIES.map((k) => b[k] > 0 && <span key={k} data-menu={k} style={{ height: `${(b[k] / t) * 100}%` }} />)}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              {data && !hasData && <p className={d.plotEmpty}>ยังไม่มีการใช้คะแนนในช่วงนี้</p>}
+            </div>
+            <div className={d.xAxis}>
+              {(data?.buckets ?? []).map((b) => <span key={b.start}>{b.label}</span>)}
+            </div>
+          </div>
+
+          <div className={d.breakdown}>
+            <small>ใช้ไปทั้งหมด</small>
+            <b>{data ? `${nf.format(data.total)} pt` : "–"}</b>
+            {data && topMenu && topMenu.points > 0 && <p>เมนูที่ใช้บ่อยสุด: <strong>{MENUS[topMenu.key].label}</strong></p>}
+            <ul>
+              {(data?.byMenu ?? SERIES.map((key) => ({ key, points: 0 }))).map((m, i) => (
+                <li key={m.key} data-menu={m.key}>
+                  <div className={d.breakRow}>
+                    <span>{MENUS[m.key].label}{i === 0 && m.points > 0 && <i className={d.topTag}>ใช้บ่อยสุด</i>}</span>
+                    <b>{data ? `${nf.format(m.points)} pt · ${pct(m.points, data.total)}%` : "–"}</b>
+                  </div>
+                  <i className={d.breakBar}><i style={{ width: `${data && topMenu && topMenu.points > 0 ? (m.points / topMenu.points) * 100 : 0}%` }} /></i>
+                </li>
+              ))}
+            </ul>
+          </div>
         </div>
-      ) : menu.key === "voice" ? (
+      )}
+    </section>
+  );
+}
+
+function VoicePanel({ menu, loading, playing, onPlay }: { menu: OverviewMenu | undefined; loading: boolean; playing: string | null; onPlay: (id: string | null) => void }) {
+  const samples = menu?.samples.slice(0, 3) ?? [];
+  return (
+    <article className={d.card} data-menu="voice">
+      <header className={d.panelHead}>
+        <div>
+          <h3>เสียงล่าสุด</h3>
+          <p>{loading ? "–" : `${nf.format(menu?.total ?? 0)} เสียง`}</p>
+        </div>
+        <Link href={MENUS.voice.href} className={d.go}>เปิดเมนู <ArrowUpRight aria-hidden /></Link>
+      </header>
+      {loading ? (
+        <div className={d.voices}><span className={`${d.voiceRow} ${d.skel}`} /><span className={`${d.voiceRow} ${d.skel}`} /></div>
+      ) : samples.length === 0 ? (
+        <div className={d.empty}><AudioLines aria-hidden /><p>ยังไม่มีเสียง</p><Link href={MENUS.voice.href} className={w.secondary}>{MENUS.voice.create} <ArrowUpRight aria-hidden /></Link></div>
+      ) : (
         <ul className={d.voices}>
-          {menu.samples.map((it) => {
+          {samples.map((it) => {
             const on = playing === it.id;
             return (
-              <li key={it.id}>
+              <li key={it.id} className={d.voiceRow}>
                 <button type="button" className={d.play} aria-label={on ? `หยุด ${it.title}` : `เล่น ${it.title}`} disabled={!it.url} onClick={() => onPlay(on ? null : it.id)}>
                   {on ? <Pause aria-hidden /> : <Play aria-hidden />}
                 </button>
@@ -181,12 +348,32 @@ function MenuCard({ menu, loading, playing, onPlay }: { menu: OverviewMenu; load
             );
           })}
         </ul>
+      )}
+    </article>
+  );
+}
+
+function MarketplacePanel({ menu, loading }: { menu: OverviewMenu | undefined; loading: boolean }) {
+  const samples = menu?.samples.filter((it) => it.url).slice(0, 4) ?? [];
+  return (
+    <article className={d.card} data-menu="marketplace">
+      <header className={d.panelHead}>
+        <div>
+          <h3>Marketplace</h3>
+          <p>{loading ? "–" : `${nf.format(menu?.total ?? 0)} สินค้า · ${nf.format(menu?.extra ?? 0)} ร้าน · วางขาย ${nf.format(menu?.succeeded ?? 0)}`}</p>
+        </div>
+        <Link href={MENUS.marketplace.href} className={d.go}>เปิดเมนู <ArrowUpRight aria-hidden /></Link>
+      </header>
+      {loading ? (
+        <div className={d.productRow}><span className={`${d.tile} ${d.skel}`} /><span className={`${d.tile} ${d.skel}`} /><span className={`${d.tile} ${d.skel}`} /></div>
+      ) : samples.length === 0 ? (
+        <div className={d.empty}><Store aria-hidden /><p>ยังไม่มีภาพสินค้า</p><Link href={MENUS.marketplace.href} className={w.secondary}>{MENUS.marketplace.create} <ArrowUpRight aria-hidden /></Link></div>
       ) : (
-        <div className={d.mosaic} data-count={Math.min(menu.samples.length, 4)}>
-          {[first, ...rest].slice(0, 4).map((it, k) => (
-            <Link key={`${it.kind}:${it.id}`} href={it.href} className={d.tile} data-big={k === 0 || undefined} title={it.subtitle ? `${it.title} · ${it.subtitle}` : it.title}>
+        <div className={d.productRow}>
+          {samples.map((it) => (
+            <Link key={`${it.kind}:${it.id}`} href={it.href} className={d.tile} title={it.subtitle ? `${it.title} · ${it.subtitle}` : it.title}>
               <Media item={it} />
-              {k === 0 && <span className={d.shotText}><b>{it.title}</b>{it.subtitle && <small>{it.subtitle}</small>}</span>}
+              <span className={d.shotText}><b>{it.title}</b></span>
             </Link>
           ))}
         </div>
