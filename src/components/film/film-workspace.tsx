@@ -1061,6 +1061,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     onTrim={(k, trimIn, trimOut) => { setPlaying(false); edit(k, { trimIn, trimOut }); }}
                     onMoveShot={moveShot}
                     onMoveScene={moveScene}
+                    onRemoveShot={(k) => { const sv = shots[k]?.id ? ep.shots.find((o) => o.id === shots[k].id) : undefined; if (!active(sv?.video?.status)) removeShot(k); }}
                     onMusic={patchMusic}
                     onZoom={setZoom}
                     musicTools={ep.music ? (

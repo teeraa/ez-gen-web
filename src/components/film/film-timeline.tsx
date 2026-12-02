@@ -70,7 +70,7 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
@@ -93,6 +93,8 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
   /** Moves shot `from` so it ends up at index `to`. */
   onMoveShot: (from: number, to: number) => void;
   onMoveScene: (from: number, to: number) => void;
+  /** Deletes shot `i`; the selected shot can also be removed with the Delete key. Omit to disable (e.g. while locked). */
+  onRemoveShot?: (i: number) => void;
   /** Saves a moved or cut music track (sent once, when the drag ends). */
   onMusic: (patch: MusicPatch) => void;
   onZoom: (zoom: number) => void;
@@ -238,7 +240,8 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
                 onDrag={(dx) => setDrag({ kind: "shot", index: k, dx })}
                 onDrop={(dx) => { const to = dropIndex(shots, k, dx); setDrag(null); if (to !== k) onMoveShot(k, to); }}
                 onClick={() => onSelect(k)}
-                onMove={(d) => onMoveShot(k, k + d)} />
+                onMove={(d) => onMoveShot(k, k + d)}
+                onRemove={onRemoveShot ? () => onRemoveShot(k) : undefined} />
             ))}
             {!drag && shots.flatMap((sh, k) => (["in", "out"] as const).map((side) => (
               <TrimHandle key={`${sh.key}-${side}`} side={side} zoom={zoom} selected={k === sel} left={(side === "in" ? sh.start : sh.start + sh.seconds) * zoom}
@@ -292,19 +295,20 @@ function InsertButton({ left, label, disabled, onClick }: { left: number; label:
   );
 }
 
-function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onMove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void }) {
+function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onMove, onRemove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void; onRemove?: () => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   const width = shot.seconds * zoom;
   return (
     <>
       {shot.continues && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
-      <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
+      <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา · Delete เพื่อลบ`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
         style={{ left: shot.start * zoom, width: shot.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
           if (e.altKey && e.key === "ArrowLeft" && k > 0) { e.preventDefault(); onMove(-1); }
           if (e.altKey && e.key === "ArrowRight" && k < count - 1) { e.preventDefault(); onMove(1); }
+          if ((e.key === "Delete" || e.key === "Backspace") && onRemove) { e.preventDefault(); onRemove(); }
         }}>
         <span className={x.tlThumb}>{shot.thumb}</span>
         {shot.cuts > 1 && Array.from({ length: shot.cuts - 1 }, (_, c) => {
