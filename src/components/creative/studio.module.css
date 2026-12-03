@@ -47,6 +47,9 @@
 .segment button { display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 5px 10px; border-radius: 7px; font-size: 12.5px; color: var(--c-muted); }
 .segment button svg { width: 14px; height: 14px; }
 .segment button[aria-checked='true'] { background: var(--c-bg); color: var(--c-text); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.subjectRow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
+.subjectLabel { font-size: 12.5px; color: var(--c-text); font-weight: 600; }
+.subjectHint { flex-basis: 100%; font-size: 12px; color: var(--c-muted); }
 
 .field { position: relative; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-bg2); transition: border-color 0.15s, box-shadow 0.15s; }
 .field:focus-within { border-color: var(--c-accent); box-shadow: 0 0 0 3px var(--c-accent-soft); }

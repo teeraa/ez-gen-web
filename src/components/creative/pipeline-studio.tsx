@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { AlertTriangle, Check, Clock, Film, ImagePlus, Library, Loader2, RotateCcw, Sparkles, Wand2, X } from 'lucide-react';
 import { uploadsApi } from '@/lib/api';
-import { pipelineApi, PipelineApiError, type Pipeline, type PipelineCapabilities, type PipelinePreflight, type PipelineRequest } from '@/lib/pipeline-api';
+import { pipelineApi, PipelineApiError, type Pipeline, type PipelineCapabilities, type PipelinePreflight, type PipelineRequest, type PipelineSubject } from '@/lib/pipeline-api';
 import { DEFAULT_MODEL } from '@/lib/model-capabilities';
 import type { ModelId } from '@/types/api';
 import { pipelineFailureMessage } from '@/lib/pipeline-failure';
@@ -39,6 +39,12 @@ const VIDEO_STYLES = visualStyles.filter((s) => s.value !== 'auto');
 const DEFAULT_STYLE = 'cinematic_realistic';
 
 const runes = (text: string) => Array.from(text).length;
+const SUBJECT_CHOICES: { value: PipelineSubject | ''; label: string }[] = [
+  { value: '', label: 'อัตโนมัติ' },
+  { value: 'human', label: 'คน' },
+  { value: 'animal', label: 'สัตว์' },
+  { value: 'creature', label: 'สิ่งมีชีวิตแฟนตาซี' },
+];
 const modeLabel = (value: Pipeline) => (value.isDraft ? 'แบบร่าง 480p' : value.sourceDraftId ? 'ฉบับสมบูรณ์ 1080p' : 'วิดีโอ');
 
 export function PipelineStudio() {
@@ -46,10 +52,12 @@ export function PipelineStudio() {
   const [source, setSource] = useState<'upload' | 'library'>('upload');
   const [libraryCharacter, setLibraryCharacter] = useState<Asset | null>(null);
   const [character, setCharacter] = useState('');
+  // '' = detect from the description (or the library character's text); otherwise the user's pick.
+  const [subject, setSubject] = useState<PipelineSubject | ''>('');
   const [scene, setScene] = useState('');
   const [dialogue, setDialogue] = useState('');
   const [visualStyle, setVisualStyle] = useState<string>(DEFAULT_STYLE);
-  // Dialogue is always dubbed with a Voice-menu voice (film style); the video model's own voice is not offered.
+  // Dialogue is always spoken in a Voice-menu voice (film-style native speech); the model's own voice is not offered.
   const [voice, setVoice] = useState<CharacterVoiceInput>(NO_VOICE);
   const [reference, setReference] = useState('');
   const [preview, setPreview] = useState('');
@@ -140,6 +148,7 @@ export function PipelineStudio() {
       if (restored) {
         setPending(restored);
         setSource(restored.characterAssetId ? 'library' : 'upload');
+        setSubject(restored.subject ?? '');
         setDialogue(restored.dialogue ?? '');
         setVoice(restored.voice ?? NO_VOICE);
         setModelId(restored.modelId as ModelId);
@@ -229,6 +238,7 @@ export function PipelineStudio() {
     () => ({
       ...(source === 'library' ? { characterAssetId: libraryCharacter?.id } : reference ? { referenceImageId: reference } : {}),
       characterPrompt: source === 'library' ? '' : character,
+      ...(subject ? { subject } : {}),
       scenePrompt: scene,
       ...(dialogue ? { dialogue } : {}),
       ...(useVoice ? { voice } : {}),
@@ -239,7 +249,7 @@ export function PipelineStudio() {
       quality: 'standard',
       ...(draft ? { draft: true } : {}),
     }),
-    [source, libraryCharacter, reference, character, scene, dialogue, useVoice, voice, visualStyle, ratio, duration, modelId, draft],
+    [source, libraryCharacter, reference, character, subject, scene, dialogue, useVoice, voice, visualStyle, ratio, duration, modelId, draft],
   );
   const bodyKey = JSON.stringify(requestBody);
   useEffect(() => {
@@ -404,6 +414,7 @@ export function PipelineStudio() {
     setFinalError('');
     clearReference();
     setCharacter(item.characterPrompt ?? '');
+    setSubject(item.subjectChosen && item.subject ? item.subject : '');
     setScene(item.scenePrompt ?? '');
     setDialogue(item.dialogue ?? '');
     setVoice(item.voice ? voiceInputOf(item.voice) : NO_VOICE);
@@ -596,6 +607,19 @@ export function PipelineStudio() {
                 </div>
               </>
             )}
+            <div className={styles.subjectRow}>
+              <span id="pipeline-subject-label" className={styles.subjectLabel}>ตัวละครเป็น</span>
+              <div className={styles.segment} role="radiogroup" aria-labelledby="pipeline-subject-label">
+                {SUBJECT_CHOICES.map((choice) => (
+                  <button key={choice.value || 'auto'} type="button" role="radio" aria-checked={subject === choice.value} disabled={locked} onClick={() => setSubject(choice.value)}>
+                    {choice.label}
+                  </button>
+                ))}
+              </div>
+              <span className={styles.subjectHint}>
+                {subject === '' ? (source === 'library' ? 'อ่านจากชื่อและคำอธิบายของตัวละครในคลัง' : 'อ่านจากคำอธิบายตัวละคร') + ' · ถ้าเป็นสัตว์แต่ได้ผลเป็นคน ให้เลือก “สัตว์”' : 'ภาพและวิดีโอจะคงตัวละครเป็นชนิดนี้'}
+              </span>
+            </div>
           </section>
 
           {/* 2. Scene */}
@@ -646,7 +670,7 @@ export function PipelineStudio() {
                 <CharacterVoicePicker value={voice} onChange={setVoice} disabled={locked} required legend="เสียงพากย์บทพูด (เลือกก่อนพิมพ์บทพูด)" designName={libraryCharacter?.name} />
                 {useVoice && (
                   <p className={styles.voiceNote}>
-                    พากย์แบบภาพยนตร์: สร้างเสียงก่อน ให้ปากตัวละครขยับตามเสียง แล้วผสมเสียงที่คมชัดลงในวิดีโอ (ใช้แต้มเสียงเพิ่ม)
+                    พากย์แบบภาพยนตร์: สร้างตัวอย่างเสียงก่อน แล้วให้โมเดลวิดีโอพูดบทเองด้วยน้ำเสียงนี้ ปากจึงตรงกับเสียง (ใช้แต้มเสียงเพิ่ม)
                   </p>
                 )}
               </>
