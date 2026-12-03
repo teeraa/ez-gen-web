@@ -407,10 +407,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
       {confirmDialog}
       {/* ---------- Assistant column ---------- */}
       <section className={f.chat} aria-label="ผู้ช่วย">
-        <header className={f.chatHead}>
-          <Link href={`/studio/film/${seriesId}`} className={f.iconBtn} aria-label="กลับไปหน้าตอนทั้งหมด"><ArrowLeft size={18} /></Link>
-          <div className={f.chatTitle}><strong>{title}</strong><span>{ep.aspectRatio} · {STYLE_LABEL[ep.style] ?? ep.style} · {clock(total)}</span></div>
-        </header>
         <div className={f.thread} ref={threadRef}>
           {ep.messages.length === 0 && (
             <div className={f.aiMsg}>
@@ -566,7 +562,12 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
 
       {/* ---------- Result column ---------- */}
       <section className={f.result} aria-label="ผลลัพธ์">
-        <FilmSteps ep={ep} step={tab} onStep={setTab} hints={{
+        <FilmSteps ep={ep} step={tab} onStep={setTab} leading={
+          <div className={f.stepLead}>
+            <Link href={`/studio/film/${seriesId}`} className={f.filmBack} aria-label="กลับไปหน้าตอนทั้งหมด"><ArrowLeft size={18} /></Link>
+            <div className={f.leadTitle}><strong>{title}</strong><span>{ep.aspectRatio} · {STYLE_LABEL[ep.style] ?? ep.style} · {clock(total)}</span></div>
+          </div>
+        } hints={{
           story: ep.story ? ep.story.title || "มีเรื่องย่อแล้ว" : "ยังไม่ได้วางเรื่อง",
           elements: `${ep.elements.length} รายการ · ${ep.elements.filter((e) => e.prepared).length} มีภาพ · ${ep.elements.filter((e) => e.kind === "character" && e.voice).length}/${byKind("character").length} มีเสียง`,
           studio: `${shots.length} ช็อต · ${clock(total)} · ${ep.export?.status === "succeeded" ? (ep.export.stale ? "มีคลิปใหม่ รวมใหม่ได้" : "รวมแล้ว") : active(ep.export?.status) ? `กำลังรวม ${ep.export?.progress ?? 0}%` : `${readyClips} คลิปพร้อม`}`,

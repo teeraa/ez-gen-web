@@ -2056,7 +2056,7 @@
     grid-template-areas: "head" "main" "timeline";
   }
   .studio[data-details] {
-    grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+    grid-template-columns: var(--insp-w) minmax(0, 1fr);
     grid-template-areas: "head head" "inspector main" "inspector timeline";
   }
   .studio[data-details] .inspector {

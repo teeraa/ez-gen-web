@@ -14,6 +14,8 @@
   --f-ok-bg: light-dark(#e8f2ea, #1d2b21);
   --f-warn: light-dark(#805a22, #cca375);
   --f-warn-bg: light-dark(#f6efe3, #2e2618);
+  /* Shared width of the shot inspector and the episode-title cell above it, so their divider lines up. */
+  --insp-w: 360px;
 
   /* Full-bleed workspace: the film result fills the page, the assistant docks on the right. */
   display: grid;
@@ -23,6 +25,13 @@
   min-height: 560px;
   background: var(--f-bg);
   color: var(--f-text);
+}
+/* Laptop widths (≈1440px): the assistant narrows so the result keeps a usable video + timeline. */
+@media (min-width: 981px) and (max-width: 1500px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 330px);
+    --insp-w: 290px;
+  }
 }
 /* The studio page area pads and centers its content; this page uses the whole area instead.
    Next keeps visited routes mounted but hidden (inline display: none), so only a visible
@@ -78,30 +87,33 @@
   grid-area: chat;
   border-left: 1px solid var(--f-border);
 }
-.chatHead {
+.stepLead {
+  flex: 0 0 calc(var(--insp-w) - 8px);
+  min-width: 0;
+  align-self: stretch;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--f-border);
+  gap: 10px;
+  padding: 8px 12px 8px 10px;
+  border-right: 1px solid var(--f-border);
 }
-.chatTitle {
+.leadTitle {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
-.chatTitle strong {
+.leadTitle strong {
   font-size: 15px;
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.chatTitle span {
+.leadTitle span {
   color: var(--f-muted);
   font-size: 12px;
+  white-space: nowrap;
 }
 .iconBtn {
   flex: none;
@@ -334,10 +346,27 @@
 /* ---------- Result ---------- */
 .stages {
   display: flex;
+  align-items: center;
   gap: 4px;
   padding: 8px;
   border-bottom: 1px solid var(--f-border);
   overflow-x: auto;
+}
+.filmBack {
+  flex: none;
+  align-self: stretch;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  border: 1px solid var(--f-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--f-text);
+  text-decoration: none;
+}
+.filmBack:hover {
+  border-color: var(--f-hover);
+  background: var(--f-card-2);
 }
 .stage {
   flex: 1 0 150px;

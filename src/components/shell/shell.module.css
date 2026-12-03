@@ -283,8 +283,7 @@
   align-items: center;
   gap: 14px;
   padding: 0 24px;
-  background: var(--sh-glass);
-  backdrop-filter: blur(20px) saturate(1.4);
+  background: var(--sh-surface);
   border-bottom: 1px solid var(--sh-border);
   color: var(--sh-text);
 }

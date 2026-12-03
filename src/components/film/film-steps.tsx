@@ -1,6 +1,7 @@
 "use client";
 // The three steps of a ภาพยนตร์ episode: story → elements (images and voices) → studio (scenes,
 // shots and export). Steps never lock: the list of what is missing tells the user what to do next.
+import type { ReactNode } from "react";
 import { ArrowRight, BookOpen, Check, Clapperboard, Package, type LucideIcon } from "lucide-react";
 import type { FilmElement, FilmEpisode } from "@/lib/film-api";
 import f from "./film.module.css";
@@ -40,9 +41,10 @@ export function stepBlockers(ep: FilmEpisode, step: FilmStep): string[] {
   return [];
 }
 
-export function FilmSteps({ ep, step, hints, onStep }: { ep: FilmEpisode; step: FilmStep; hints: Record<FilmStep, string>; onStep: (step: FilmStep) => void }) {
+export function FilmSteps({ ep, step, hints, onStep, leading }: { ep: FilmEpisode; step: FilmStep; hints: Record<FilmStep, string>; onStep: (step: FilmStep) => void; leading?: ReactNode }) {
   return (
     <nav className={f.stages} aria-label="ขั้นตอนของตอน">
+      {leading}
       {FILM_STEPS.map((id, n) => {
         const { label, icon: Icon } = STEP[id];
         const done = stepBlockers(ep, id).length === 0;
