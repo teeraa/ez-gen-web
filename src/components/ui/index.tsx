@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type TextareaHTMLAttributes, type SelectHTMLAttributes, type ReactNode } from "react"
 import NextLink from "next/link"
-import { Loader2, X, ChevronDown, ChevronLeft, CheckCircle, AlertCircle, Info, MoreHorizontal } from "lucide-react"
+import { Loader2, X, ChevronLeft, CheckCircle, AlertCircle, Info, MoreHorizontal } from "lucide-react"
 import { cn } from "@/lib/utils"
 import type { Toast } from "@/hooks/use-toast"
 
@@ -170,7 +170,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             ref={ref}
             id={inputId}
             className={cn(
-              "min-h-12 w-full cursor-pointer appearance-none rounded-[10px] border bg-surface pl-3 pr-[30px] text-base text-text-base transition-colors",
+              "min-h-12 w-full cursor-pointer appearance-none rounded-[10px] border bg-surface pl-3 text-base text-text-base transition-colors",
               FIELD_BORDER(error),
               className
             )}
@@ -182,7 +182,6 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-[9px] top-1/2 size-[13px] -translate-y-1/2 text-text-muted" />
         </div>
         {error && <p className={FIELD_ERROR}>{error}</p>}
       </div>

@@ -1,0 +1,56 @@
+.wrap {
+  position: relative;
+}
+.wrap > textarea {
+  display: block;
+}
+/* Opens above the field: the edit popover sits just over the shot bar, with little room below. */
+.list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 4px);
+  z-index: 30;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--f-border);
+  border-radius: 10px;
+  background: var(--f-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+}
+.item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.item[aria-selected="true"] {
+  background: var(--f-tint);
+}
+.thumb {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  background: var(--f-bg);
+}
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--f-text);
+}
+.kind {
+  flex: none;
+  font-size: 11.5px;
+  color: var(--f-muted);
+}

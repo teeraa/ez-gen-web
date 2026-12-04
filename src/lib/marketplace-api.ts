@@ -2,11 +2,20 @@
 // TikTok Shop, Shopee or Lazada; posts and sales are logged by the user.
 
 import { parseEnvelope, type ParsedResponse } from "./api-envelope.ts";
+import type { CharacterVoice, CharacterVoiceInput } from "./voice-api";
 export type Platform = "tiktok_shop" | "shopee" | "lazada";
 export type ShopStatus = "active" | "inactive";
 export type ProductStatus = "active" | "draft" | "archived";
 export type ContentKind = "promo_video" | "short_film";
-export type ContentRefType = "" | "director_series" | "film_series";
+export type ContentRefType = "" | "director_series" | "film_series" | "video_job";
+export type PromoStyle = "showcase" | "ugc_review" | "problem_solution" | "unboxing" | "lifestyle";
+export type PromoRatio = "9:16" | "1:1" | "16:9";
+/** Who uses the product on camera: nobody, a person, or an animal (pet products). */
+export type PromoActor = "" | "human" | "animal";
+/** Who says the voice-over: an off-screen narrator or the person in the clip (talking to the camera). */
+export type PromoSpeaker = "narrator" | "actor";
+export interface RuleHit { ruleId: string; level: "must" | "warn"; where: "voiceover" | "scene"; match: string; message: string; suggestion: string }
+export interface PromoCheck { hits: RuleHit[]; blocked: boolean; ownVoice: boolean; voiceGender: "male" | "female" | "" }
 
 export const PLATFORMS: Platform[] = ["tiktok_shop", "shopee", "lazada"];
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok_shop: "TikTok Shop", shopee: "Shopee", lazada: "Lazada" };
@@ -54,8 +63,35 @@ export interface ProductBody {
   tiktokShopUrl: string; shopeeUrl: string; lazadaUrl: string;
 }
 
-export interface Content { id: string; productId: string; kind: ContentKind; title: string; brief: string; refType: ContentRefType; refId: string | null; createdAt: string }
+/** Live state of a promo clip made from product photos (its video job). */
+export interface Clip {
+  jobId: string; status: "queued" | "submitted" | "processing" | "succeeded" | "failed" | "cancelled" | "unknown";
+  progress: number; estimatedSecondsRemaining: number | null; isDraft: boolean; finalized: boolean;
+  videoUrl?: string; thumbnailUrl?: string; errorMessage?: string;
+  style: PromoStyle; styleLabel: string; scene: string; voiceover: string;
+  aspectRatio: PromoRatio; durationSeconds: number; imageCount: number;
+  actor: PromoActor; actorDescription: string; speaker: PromoSpeaker | ""; voice: CharacterVoice | null;
+}
+export const clipActive = (c: Clip) => c.status === "queued" || c.status === "submitted" || c.status === "processing";
+
+export interface Content { id: string; productId: string; kind: ContentKind; title: string; brief: string; refType: ContentRefType; refId: string | null; createdAt: string; clip?: Clip }
 export interface ContentBody { kind: ContentKind; title: string; brief: string; refType?: ContentRefType; refId?: string }
+
+export interface PromoOptions {
+  available: boolean; scriptAvailable: boolean; maxImages: number; minSeconds: number; maxSeconds: number;
+  aspectRatios: PromoRatio[]; videoPoints: number; draftPoints: number; voiceAvailable: boolean; voicePoints: number;
+  styles: { key: PromoStyle; label: string; description: string }[];
+}
+export interface PromoScript { scene: string; voiceover: string; actor: PromoActor; actorDescription: string; speaker: PromoSpeaker; hits: RuleHit[] | null; ai: boolean }
+export interface PromoClipBody {
+  title?: string; style: PromoStyle; scene: string; voiceover: string;
+  actor: PromoActor; actorDescription: string; speaker: PromoSpeaker;
+  /** Voice-menu voice that speaks the voice-over (required with one), as in สร้างวิดีโอ. */
+  voice?: CharacterVoiceInput;
+  /** Product photo ids in reference order, then photos attached for this clip only. 1-6 in total. */
+  imageIds: string[]; uploadIds: string[];
+  aspectRatio: PromoRatio; durationSeconds: number; draft: boolean; idempotencyKey: string;
+}
 
 export interface Publish { id: string; productId: string; contentId: string | null; platform: Platform; caption: string; postUrl: string; postedOn: string; createdAt: string }
 export interface PublishBody { contentId?: string; platform: Platform; caption: string; postUrl: string; postedOn: string }
@@ -77,6 +113,11 @@ const MESSAGES: Record<string, string> = {
   UNAUTHORIZED: "กรุณาเข้าสู่ระบบเพื่อดำเนินการต่อ",
   INVALID_FILE_TYPE: "ไฟล์ต้องเป็นรูปภาพ (JPG, PNG หรือ WebP)",
   FILE_TOO_LARGE: "ไฟล์รูปใหญ่เกินกำหนด",
+  INSUFFICIENT_POINTS: "พอยต์ไม่เพียงพอ กรุณาเติมพอยต์ก่อนลองใหม่",
+  IMAGE_EXPIRED: "รูปที่แนบหมดอายุแล้ว กรุณาแนบรูปใหม่",
+  RULE_MUST: "บทมีคำที่เสี่ยงผิดกฎโฆษณา กรุณาแก้ตามที่ระบบแนะนำก่อนสร้างคลิป",
+  VOICE_REQUIRED: "เลือกเสียงพากย์ก่อนใส่บทพากย์ หรือเว้นบทพากย์ว่างไว้ถ้าต้องการแค่เพลง",
+  PROMPT_TOO_LONG: "บทคลิปยาวเกินไป กรุณาย่อลำดับช็อตหรือบทพากย์",
 };
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
@@ -130,6 +171,13 @@ export const marketplaceApi = {
   contents: async (productId: string, signal?: AbortSignal) => (await call<{ items: Content[] }>(`marketplace/products/${id(productId)}/contents`, { signal })).items,
   createContent: (productId: string, body: ContentBody) => call<Content>(`marketplace/products/${id(productId)}/contents`, json("POST", body)),
   removeContent: (contentId: string) => call<void>(`marketplace/contents/${id(contentId)}`, { method: "DELETE" }),
+  promoOptions: (signal?: AbortSignal) => call<PromoOptions>("marketplace/promo-options", { signal }),
+  promoScript: (productId: string, style: PromoStyle, durationSeconds: number) =>
+    call<PromoScript>(`marketplace/products/${id(productId)}/promo-script`, json("POST", { style, durationSeconds })),
+  promoCheck: (productId: string, body: { scene: string; voiceover: string; speaker?: PromoSpeaker; actor?: PromoActor; actorDescription?: string; voice?: CharacterVoiceInput }, signal?: AbortSignal) =>
+    call<PromoCheck>(`marketplace/products/${id(productId)}/promo-check`, { ...json("POST", body), signal }),
+  createPromoClip: (productId: string, body: PromoClipBody) => call<Content>(`marketplace/products/${id(productId)}/promo-clips`, json("POST", body)),
+  finalizeClip: (contentId: string, idempotencyKey: string) => call<Content>(`marketplace/contents/${id(contentId)}/finalize`, json("POST", { idempotencyKey })),
 
   publishes: async (productId: string, signal?: AbortSignal) => (await call<{ items: Publish[] }>(`marketplace/products/${id(productId)}/publishes`, { signal })).items,
   createPublish: (productId: string, body: PublishBody) => call<Publish>(`marketplace/products/${id(productId)}/publishes`, json("POST", body)),

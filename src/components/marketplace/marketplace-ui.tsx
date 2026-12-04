@@ -5,6 +5,7 @@ import { ChevronRight, ExternalLink, ImagePlus, Loader2, Save, Trash2, X } from 
 import { Dialog } from "@/components/ui";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
+import s from "./mp.module.css";
 import {
   PLATFORMS, PLATFORM_LABEL, PRODUCT_STATUS_LABEL, failText, marketplaceApi, safeLink,
   type Platform, type Product, type ProductBody, type ProductImage, type ProductStatus, type Shop, type ShopBody,
@@ -15,9 +16,9 @@ const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
 
 export function Crumbs({ trail }: { trail: { label: string; href?: string }[] }) {
   return (
-    <nav className={m.crumbs} aria-label="เส้นทาง">
+    <nav className={s.crumbs} aria-label="เส้นทาง">
       {trail.map((step, i) => (
-        <span key={`${step.label}-${i}`} className={m.crumbs}>
+        <span key={`${step.label}-${i}`} className={s.crumbs}>
           {i > 0 && <ChevronRight aria-hidden />}
           {step.href ? <Link href={step.href}>{step.label}</Link> : <span aria-current="page">{step.label}</span>}
         </span>
@@ -43,7 +44,7 @@ export function Channels({ source, showMissing = false }: { source: Pick<Shop, "
 }
 
 /** Uploads pictures and reports the ordered list of upload ids; previews use the server URL or a local object URL. */
-function ImagePicker({ images, max, onChange, onError, label }: { images: ProductImage[]; max: number; onChange: (next: ProductImage[]) => void; onError: (text: string) => void; label: string }) {
+export function ImagePicker({ images, max, onChange, onError, label }: { images: ProductImage[]; max: number; onChange: (next: ProductImage[]) => void; onError: (text: string) => void; label: string }) {
   const [uploading, setUploading] = useState(false);
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
@@ -83,10 +84,11 @@ function ImagePicker({ images, max, onChange, onError, label }: { images: Produc
   );
 }
 
-/** Add/edit form: a modal when `onClose` is given, otherwise an inline panel (product page tab). */
+/** Add/edit form: a modal when `onClose` is given, otherwise a bare inline form (product page step). */
 function FormFrame({ title, onClose, onSubmit, children }: { title: string; onClose?: () => void; onSubmit: () => void; children: ReactNode }) {
   const submit = (e: React.FormEvent) => { e.preventDefault(); onSubmit(); };
-  if (!onClose) return <form className={w.panel} aria-label={title} onSubmit={submit}><h2>{title}</h2>{children}</form>;
+  // Inline (product page): the surrounding section already carries the title and the card.
+  if (!onClose) return <form className={m.modalForm} aria-label={title} onSubmit={submit}>{children}</form>;
   return (
     <Dialog open onClose={onClose} title={title} size="lg">
       <form className={m.modalForm} onSubmit={submit}>{children}</form>

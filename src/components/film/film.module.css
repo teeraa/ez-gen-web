@@ -1,5 +1,6 @@
-/* ภาพยนตร์ (concept) — chat on the left, film result on the right. Same quiet-blue tokens as the workbench. */
-.root {
+/* Film tokens: on the page root, and on layers portaled to <body> (the shot drawer). */
+.root,
+.tokens {
   --f-bg: light-dark(#f5f5f7, #131314);
   --f-card: light-dark(#ffffff, #19191a);
   --f-card-2: light-dark(#f5f5f7, #1f1f22);
@@ -14,6 +15,9 @@
   --f-ok-bg: light-dark(#e8f2ea, #1d2b21);
   --f-warn: light-dark(#805a22, #cca375);
   --f-warn-bg: light-dark(#f6efe3, #2e2618);
+}
+/* ภาพยนตร์ (concept) — chat on the left, film result on the right. Same quiet-blue tokens as the workbench. */
+.root {
   /* Shared width of the shot inspector and the episode-title cell above it, so their divider lines up. */
   --insp-w: 360px;
 

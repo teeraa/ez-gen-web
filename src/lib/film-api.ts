@@ -32,7 +32,7 @@ export const LINE_EMOTIONS = ["ปกติ", "ตื่นเต้น", "อ�
 
 export interface FilmShotVideo extends FilmFailure {
   status: "queued" | "processing" | "succeeded" | "failed"; progress: number; url: string | null; expiresAt: string | null;
-  stale: boolean; modelId: string; seconds: number; mode: "reference" | "continue" | "finalize"; pointsCharged: number; pointsRefunded: number;
+  stale: boolean; modelId: string; seconds: number; mode: "reference" | "continue" | "finalize" | "edit"; pointsCharged: number; pointsRefunded: number;
   /** "native": the video model spoke the lines; "dub": generated lines mixed over the clip. */
   speech?: "native" | "dub" | "";
   /** A 480p preview; canFinalize means it can still be refined into the full clip. */
@@ -41,6 +41,9 @@ export interface FilmShotVideo extends FilmFailure {
   voice: VoiceState; voiceMessage: string | null;
   /** The clip without dialogue, and the generated dialogue lines (at = seconds from the clip start). */
   rawUrl: string | null; lines: FilmDubLine[];
+  /** Edit mode: the latest edit's instruction, why the last edit failed (the clip was kept), whether
+   *  the clip can be edited now and what one edit costs. The edited clip replaces the shot's clip. */
+  edit?: string; editFailed?: string | null; canEdit?: boolean; editPoints?: number;
 }
 
 export interface FilmDubLine { speakerId: string; text: string; url: string; seconds: number; at: number }
@@ -202,6 +205,9 @@ export const filmApi = {
   saveShots: async (projectId: string, revision: number, shots: ShotDraft[]) => normalize(await request<FilmEpisode>(`film/episodes/${id(projectId)}/shots`, json("PUT", { revision, shots }))),
   /** kind "draft" renders a 480p preview, "finalize" refines the shot's draft into the full clip. */
   /** speech "native": the video model speaks the lines itself (lips match); "dub" mixes the generated lines over it. A finalize keeps its draft's speech. */
+  /** Edits the shot's finished clip with an instruction (Seedance video edit); the result replaces it. */
+  editVideo: (projectId: string, shotId: string, instruction: string, idempotencyKey: string) =>
+    request<FilmEpisode>(`film/episodes/${id(projectId)}/shots/${id(shotId)}/video`, json("POST", { idempotencyKey, edit: instruction })).then(normalize),
   requestVideo: (projectId: string, shotId: string, modelId: string, kind: VideoKind, idempotencyKey: string, speech: SpeechMode = "native") =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/shots/${id(shotId)}/video`, json("POST", { modelId, idempotencyKey, ...(kind === "draft" ? { draft: true } : kind === "finalize" ? { finalize: true } : {}), ...(kind === "finalize" ? {} : { speech }) })).then(normalize),
   createElement: (seriesId: string, body: { kind: ElementKind; name: string; spec: string; subject?: CharacterSubject | ""; assetId?: string; voice?: CharacterVoiceInput; idempotencyKey: string }) =>

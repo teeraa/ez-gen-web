@@ -87,6 +87,12 @@ export function PipelineStudio() {
   const [ready, setReady] = useState(false);
   const [pendingFinal, setPendingFinal] = useState<PendingPipelineFinal | null>(null);
   const [finalError, setFinalError] = useState('');
+  // Edit mode: a finished video is edited with an instruction and the result replaces it.
+  const [editOpen, setEditOpen] = useState(false);
+  const [editText, setEditText] = useState('');
+  const [editError, setEditError] = useState('');
+  // The key of an unconfirmed edit, reused only for the same video and the same instruction.
+  const editKey = useRef<{ key: string; jobId: string; text: string } | null>(null);
   const [check, setCheck] = useState<{ key: string; result: PipelinePreflight | null } | null>(null);
   const [lastBudget, setLastBudget] = useState<PipelinePreflight | null>(null);
 
@@ -173,6 +179,21 @@ export function PipelineStudio() {
 
   const id = job?.id;
   const running = job?.status === 'queued' || job?.status === 'processing';
+  const editing = running && (job?.stage === 'edit' || job?.stage === 'save_edit');
+  // Polling re-signs the video URL; keep the player's source while the file is the same, so a
+  // running edit does not reload the video every few seconds.
+  const videoPath = job?.videoMediaUrl ? job.videoMediaUrl.split('?')[0] : '';
+  const [videoSrc, setVideoSrc] = useState<{ path: string; url: string } | null>(null);
+  if (job?.videoMediaUrl && videoSrc?.path !== videoPath) setVideoSrc({ path: videoPath, url: job.videoMediaUrl });
+  const playerUrl = videoSrc && videoSrc.path === videoPath ? videoSrc.url : job?.videoMediaUrl ?? '';
+  // A different video closes the edit box.
+  const [editFor, setEditFor] = useState<string | undefined>(undefined);
+  if (editFor !== id) {
+    setEditFor(id);
+    setEditOpen(false);
+    setEditText('');
+    setEditError('');
+  }
   useEffect(() => {
     if (!id || !running) return;
     let alive = true;
@@ -487,6 +508,37 @@ export function PipelineStudio() {
         setFinalError(cause.code === 'DRAFT_EXPIRED' ? 'ฉบับร่างหมดอายุสำหรับสร้างฉบับสมบูรณ์ กรุณาสร้างวิดีโอใหม่' : cause.status === 401 ? 'กรุณาเข้าสู่ระบบอีกครั้ง' : cause.status === 429 ? 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่' : 'ยังสร้างฉบับสมบูรณ์จากร่างนี้ไม่ได้ กรุณาตรวจสอบสถานะอีกครั้ง');
         void refresh();
       } else setFinalError('ยังยืนยันคำขอฉบับสมบูรณ์ไม่ได้ ส่งคำขอเดิมอีกครั้งได้โดยไม่สร้างงานซ้ำ');
+    } finally {
+      setBusy(false);
+      submitLock.current = false;
+    }
+  }
+  async function sendEdit() {
+    const instruction = editText.trim();
+    if (!job || !instruction || submitLock.current || locked) return;
+    submitLock.current = true;
+    setBusy(true);
+    setEditError('');
+    // The same key is sent again after an unconfirmed attempt, so a retry never edits twice.
+    const pendingKey = editKey.current;
+    const key = pendingKey && pendingKey.jobId === job.id && pendingKey.text === instruction ? pendingKey.key : crypto.randomUUID();
+    editKey.current = { key, jobId: job.id, text: instruction };
+    try {
+      const result = await pipelineApi.edit(job.id, instruction, key);
+      editKey.current = null;
+      setJob(result);
+      setJobs((items) => items.map((item) => (item.id === result.id ? result : item)));
+      setEditText('');
+      setEditOpen(false);
+    } catch (cause) {
+      if (cause instanceof PipelineApiError && cause.status >= 400 && cause.status < 500) {
+        editKey.current = null;
+        setEditError(
+          cause.details[0]?.message ??
+            (cause.status === 402 ? 'พอยต์ไม่เพียงพอ กรุณาเติมพอยต์ก่อนลองใหม่' : cause.status === 429 ? 'ส่งคำขอบ่อยเกินไป กรุณารอสักครู่แล้วลองใหม่' : cause.status === 401 ? 'กรุณาเข้าสู่ระบบอีกครั้ง' : 'ตอนนี้แก้ไขวิดีโอนี้ไม่ได้ กรุณาตรวจสอบสถานะแล้วลองใหม่'),
+        );
+        void refresh();
+      } else setEditError('ยังยืนยันคำขอแก้ไขไม่ได้ กดแก้ไขอีกครั้งได้โดยไม่แก้ซ้ำ');
     } finally {
       setBusy(false);
       submitLock.current = false;
@@ -859,13 +911,13 @@ export function PipelineStudio() {
             </div>
           ) : job.videoMediaUrl ? (
             <video
-              key={job.videoMediaUrl}
+              key={videoPath}
               className={styles.media}
               controls
               playsInline
               preload="auto"
               aria-label="วิดีโอที่สร้าง"
-              src={job.videoMediaUrl}
+              src={playerUrl}
               onError={() => setMediaError(true)}
               // Show a real frame (~1s in; frame 0 is often black) instead of a poster image,
               // then rewind on the first play so playback still starts at the beginning.
@@ -904,7 +956,7 @@ export function PipelineStudio() {
           {job && <span className={`${styles.modeTag} ${job.isDraft ? styles.modeDraft : ''}`}>{modeLabel(job)}</span>}
         </div>
 
-        {progress && (running || job?.status === 'failed' || job?.status === 'needs_attention') && (
+        {progress && !editing && (running || job?.status === 'failed' || job?.status === 'needs_attention') && (
           <ol className={styles.steps} aria-label={`ความคืบหน้า ${progress.completed} จาก 4 ขั้นตอน`}>
             {progress.stages.map((step, index) => (
               <li key={step.stage} className={styles[`step_${step.state}`] ?? ''}>
@@ -969,6 +1021,68 @@ export function PipelineStudio() {
               <p className={styles.error} role="alert">
                 {finalError}
               </p>
+            )}
+
+            {job.videoAssetId && (job.status === 'succeeded' || editing) && (
+              <div className={styles.editBox}>
+                <div className={styles.editHead}>
+                  <div>
+                    <strong>โหมดแก้ไขวิดีโอ</strong>
+                    <p>สั่งแก้เฉพาะจุดในวิดีโอนี้ ผลลัพธ์จะแทนที่วิดีโอเดิม (ในคลังด้วย)</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={editOpen && !editing}
+                    aria-label="เปิดโหมดแก้ไขวิดีโอ"
+                    className={styles.editSwitch}
+                    disabled={locked || editing || !job.canEdit}
+                    onClick={() => setEditOpen((open) => !open)}
+                  />
+                </div>
+                {editing && (
+                  <p className={styles.editStatus} role="status">
+                    <Loader2 className={styles.spin} aria-hidden /> กำลังแก้ไข: “{job.edit?.instruction}” · วิดีโอเดิมยังแสดงอยู่จนกว่าจะเสร็จ
+                  </p>
+                )}
+                {!editing && !job.canEdit && job.editUnavailableReason && <p className={styles.meta}>{job.editUnavailableReason}</p>}
+                {editOpen && !editing && job.canEdit && (
+                  <div className={styles.editForm}>
+                    <textarea
+                      aria-label="สิ่งที่ต้องการแก้ในวิดีโอ"
+                      rows={3}
+                      maxLength={1000}
+                      value={editText}
+                      disabled={locked}
+                      onChange={(e) => setEditText(e.target.value)}
+                      placeholder="เช่น เปลี่ยนเสื้อเป็นสีแดง, ลบแก้วน้ำบนโต๊ะ, ให้แมวหันมามองกล้องตอนท้าย"
+                    />
+                    <div className={styles.editActions}>
+                      <span className={styles.meta}>
+                        ใช้ {job.editPoints ?? '-'} พอยต์{job.isDraft ? ' · แก้เป็นแบบร่าง 480p' : ''}
+                      </span>
+                      <button type="button" className={styles.primary} disabled={locked || !editText.trim()} onClick={() => void sendEdit()}>
+                        <Wand2 aria-hidden /> แก้ไขวิดีโอ
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {!editing && job.edit?.status === 'failed' && (
+                  <p className={styles.error} role="alert">
+                    {job.edit.message || 'แก้ไขวิดีโอไม่สำเร็จ วิดีโอเดิมยังอยู่'}
+                  </p>
+                )}
+                {!editing && job.edit?.status === 'succeeded' && (
+                  <p className={styles.meta}>
+                    แก้ไขแล้ว {job.edit.count} ครั้ง · ล่าสุด: “{job.edit.instruction}”
+                  </p>
+                )}
+                {editError && (
+                  <p className={styles.error} role="alert">
+                    {editError}
+                  </p>
+                )}
+              </div>
             )}
             {job.sourceDraftId && (
               <button type="button" className={styles.linkBtn} disabled={locked} onClick={() => void openSource(job.sourceDraftId as string)}>
