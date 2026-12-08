@@ -1,6 +1,7 @@
 "use client";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, ExternalLink, Loader2, Send, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, History, Loader2, Send, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
+import { Dialog } from "@/components/ui";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
 import { PLATFORMS, PLATFORM_LABEL, failText, marketplaceApi, safeLink, thaiDate, todayISO, type Content, type Platform, type PostCaption, type Product, type Publish } from "@/lib/marketplace-api";
@@ -28,6 +29,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
   const [postUrl, setPostUrl] = useState("");
   const [postedOn, setPostedOn] = useState(todayISO);
   const [busy, setBusy] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const listing = affiliate ? safeLink(product.productUrl) : channelUrl(product, platform);
   const titleOf = (id: string | null) => contents.find((c) => c.id === id)?.title;
@@ -86,9 +88,14 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
   };
 
   return (
-    <div className={m.two}>
-      <form className={w.panel} aria-label="แชร์ไปแพลตฟอร์ม" onSubmit={(e) => { e.preventDefault(); if (!busy && postedOn) void save(); }}>
-        <h2>แชร์ไปแพลตฟอร์ม</h2>
+    <>
+      <form className={`${w.panel} ${m.shareForm}`} aria-label="แชร์ไปแพลตฟอร์ม" onSubmit={(e) => { e.preventDefault(); if (!busy && postedOn) void save(); }}>
+        <div className={m.shareHead}>
+          <h2>แชร์ไปแพลตฟอร์ม</h2>
+          <button type="button" className={w.secondary} aria-haspopup="dialog" onClick={() => setHistoryOpen(true)}>
+            <History aria-hidden />ประวัติการโพสต์{publishes.length > 0 && <span className={m.countBadge}>{publishes.length}</span>}
+          </button>
+        </div>
         <p className={m.notice}>ระบบเตรียมแคปชันให้ คุณตรวจคลิปแล้วโพสต์เองบนแพลตฟอร์ม แล้วกลับมาบันทึกไว้ที่นี่ สำหรับ TikTok ส่งคลิปเข้าแอปเป็นแบบร่างได้โดยไม่ต้องดาวน์โหลด</p>
         <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ marginBottom: 6 }}>แพลตฟอร์ม</legend>
@@ -151,8 +158,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
         </button>
       </form>
 
-      <section className={w.panel} aria-label="ประวัติการโพสต์">
-        <h2>ประวัติการโพสต์</h2>
+      <Dialog open={historyOpen} onClose={() => setHistoryOpen(false)} title="ประวัติการโพสต์" description={publishes.length ? `${publishes.length} โพสต์ที่บันทึกไว้ ใช้เทียบยอดขายก่อนและหลังโพสต์` : undefined} size="lg">
         {publishes.length === 0 ? (
           <div className={w.empty} style={{ padding: 32 }}><Send aria-hidden /><h3>ยังไม่มีการโพสต์</h3><p>เมื่อบันทึกการโพสต์แล้ว แท็บยอดขายจะเทียบยอดก่อนและหลังโพสต์ให้</p></div>
         ) : (
@@ -175,7 +181,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
             })}
           </div>
         )}
-      </section>
-    </div>
+      </Dialog>
+    </>
   );
 }

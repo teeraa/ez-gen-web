@@ -13,13 +13,12 @@ const utf16 = (s: string) => s.length; // JS strings are UTF-16 already
  * creator_info, the account's nickname, a privacy choice with no default, interactions off until
  * the user turns them on, commercial-content disclosure off by default, a preview and the consent line.
  */
-export function TikTokDirect({ content, defaultTitle, affiliate, busy, onPost, notify }: {
-  content: Content; defaultTitle: string; affiliate: boolean; busy: boolean;
+export function TikTokDirect({ content, caption, affiliate, busy, onPost, notify }: {
+  content: Content; caption: string; affiliate: boolean; busy: boolean;
   onPost: (post: TikTokPost) => void; notify: (text: string) => void;
 }) {
   const [creator, setCreator] = useState<TikTokCreator | null>(null);
   const [creatorError, setCreatorError] = useState("");
-  const [title, setTitle] = useState(defaultTitle.slice(0, TITLE_MAX));
   const [privacy, setPrivacy] = useState<TikTokPrivacy | "">("");
   const [allow, setAllow] = useState({ comment: false, duet: false, stitch: false });
   const [disclose, setDisclose] = useState(false);
@@ -36,6 +35,8 @@ export function TikTokDirect({ content, defaultTitle, affiliate, busy, onPost, n
   if (creatorError) return <p className={m.tiktokLine} role="alert">{creatorError}</p>;
   if (!creator) return <p className={m.tiktokLine}><Loader2 className={m.spin} aria-hidden />กำลังโหลดข้อมูลบัญชี TikTok…</p>;
 
+  // The caption is the one written in the share form above; there is no second copy to keep in sync.
+  const title = caption.trim();
   const seconds = content.clip?.durationSeconds ?? 0;
   const tooLong = creator.maxVideoSeconds > 0 && seconds > creator.maxVideoSeconds;
   const disclosureIncomplete = disclose && !brandOrganic && !brandContent;
@@ -51,7 +52,7 @@ export function TikTokDirect({ content, defaultTitle, affiliate, busy, onPost, n
     setPosting(true);
     try {
       onPost(await marketplaceApi.tiktokPostDirect(content.id, {
-        mode: "direct", title: title.trim(), privacyLevel: privacy,
+        mode: "direct", title, privacyLevel: privacy,
         allowComment: allow.comment && !creator.commentDisabled, allowDuet: allow.duet && !creator.duetDisabled, allowStitch: allow.stitch && !creator.stitchDisabled,
         brandOrganic: disclose && brandOrganic, brandContent: disclose && brandContent,
       }));
@@ -80,9 +81,9 @@ export function TikTokDirect({ content, defaultTitle, affiliate, busy, onPost, n
         </div>
       </div>
 
-      <label className={w.field}><span className={w.fieldRow}>แคปชันบน TikTok<span className={w.counter}>{utf16(title)}/{TITLE_MAX}</span></span>
-        <textarea value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="แคปชันและแฮชแท็ก แก้ได้ก่อนโพสต์" />
-      </label>
+      <p className={m.tiktokHint}>
+        {title ? `ใช้แคปชันด้านบน (${utf16(title)}/${TITLE_MAX} ตัวอักษร) แก้ที่ช่องแคปชันได้ก่อนโพสต์` : "ยังไม่มีแคปชัน เขียนหรือกด “เขียนแคปชัน” ด้านบนก่อนโพสต์"}
+      </p>
 
       <label className={w.field}>ใครดูโพสต์นี้ได้
         <select value={privacy} required onChange={(e) => setPrivacy(e.target.value as TikTokPrivacy)}>

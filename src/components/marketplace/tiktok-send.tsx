@@ -146,7 +146,7 @@ export function TikTokSend({ content, caption, affiliate, notify }: { content: C
               <>
                 {post && <TikTokStatus post={post} />}
                 {direct ? (
-                  sending ? null : <TikTokDirect key={content.id} content={content} defaultTitle={caption} affiliate={affiliate} busy={busy !== ""} onPost={setPost} notify={notify} />
+                  sending ? null : <TikTokDirect key={content.id} content={content} caption={caption} affiliate={affiliate} busy={busy !== ""} onPost={setPost} notify={notify} />
                 ) : (
                   <>
                     <button type="button" className={w.secondary} disabled={busy !== "" || sending} onClick={() => void send()}>
