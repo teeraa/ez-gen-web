@@ -2,13 +2,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Clapperboard, Flame, Loader2, Package, Pencil, Plus, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
+import { Clapperboard, Flame, Link2, Loader2, Package, Pencil, Plus, RotateCw, Search, Sparkles, Trash2 } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import s from "./mp.module.css";
 import { useToast } from "@/components/workbench/workbench-ui";
 import { useLibraryList } from "@/components/workbench/use-library-list";
-import { PRODUCT_STATUS_LABEL, baht, failText, marketplaceApi, thaiDate, type Product, type ProductStatus, type Shop, type Trends } from "@/lib/marketplace-api";
-import { Crumbs, ProductForm, ShopForm } from "./marketplace-ui";
+import { PLATFORM_LABEL, PRODUCT_STATUS_LABEL, baht, commission, failText, marketplaceApi, thaiDate, type Product, type ProductStatus, type Shop, type Trends } from "@/lib/marketplace-api";
+import { AffiliateSources, Crumbs, KIND_TEXT, ProductForm, ShopForm } from "./marketplace-ui";
 import { ChannelPills, ShopLogo } from "./shop-list";
 
 const STATUS_TABS: { id: ProductStatus | ""; label: string }[] = [
@@ -91,6 +91,8 @@ export function ShopProducts({ id }: { id: string }) {
   if (!shop) return <div className={w.page}><div className={s.shell}><div className={s.empty}><Loader2 className={s.spin} aria-hidden /><p role="status">กำลังเปิดร้านค้า…</p></div></div></div>;
 
   const filtering = !!query.trim() || !!status;
+  const affiliate = shop.kind === "affiliate";
+  const place = KIND_TEXT[shop.kind ?? "seller"].place;
 
   return (
     <div className={w.page}>
@@ -100,22 +102,23 @@ export function ShopProducts({ id }: { id: string }) {
           <ShopLogo shop={shop} large />
           <div className={s.heroText}>
             <h1 className={s.title}>{shop.name}</h1>
-            <p className={s.lede}>{shop.description || [shop.category, shop.status === "inactive" ? "ปิดชั่วคราว" : ""].filter(Boolean).join(" · ") || "ยังไม่มีคำอธิบายร้าน"}</p>
+            <p className={s.lede}>{shop.description || [shop.category, shop.status === "inactive" ? (affiliate ? "พักไว้" : "ปิดชั่วคราว") : ""].filter(Boolean).join(" · ") || `ยังไม่มีคำอธิบาย${place}`}</p>
+            {affiliate && <span className={`${s.chip} ${s.chipOn}`} style={{ alignSelf: "flex-start" }}><Link2 aria-hidden />{KIND_TEXT.affiliate.label} · โปรโมทสินค้าร้านอื่น</span>}
             <ChannelPills source={shop} showMissing />
           </div>
           <div className={s.actions}>
-            <button type="button" className={s.btn} onClick={() => setPanel("shop")}><Pencil aria-hidden />แก้ไขร้าน</button>
+            <button type="button" className={s.btn} onClick={() => setPanel("shop")}><Pencil aria-hidden />แก้ไข{place}</button>
             <button type="button" className={s.btnPrimary} onClick={() => setPanel("product")}><Plus aria-hidden />เพิ่มสินค้า</button>
           </div>
         </header>
 
         <div className={s.withAside}>
-          <section className={s.main} aria-label="สินค้าในร้าน">
+          <section className={s.main} aria-label={`สินค้าใน${place}`}>
             <div className={s.bar}>
               <div className={s.segment} role="tablist" aria-label="สถานะสินค้า">
                 {STATUS_TABS.map((t) => <button key={t.id || "all"} type="button" role="tab" aria-selected={status === t.id} onClick={() => setStatus(t.id)}>{t.label}</button>)}
               </div>
-              <label className={s.search}><Search aria-hidden /><input value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} placeholder="ค้นหาชื่อสินค้าหรือ SKU" aria-label="ค้นหาสินค้า" /></label>
+              <label className={s.search}><Search aria-hidden /><input value={query} maxLength={100} onChange={(e) => setQuery(e.target.value)} placeholder={affiliate ? "ค้นหาชื่อสินค้า" : "ค้นหาชื่อสินค้าหรือ SKU"} aria-label="ค้นหาสินค้า" /></label>
             </div>
 
             {list.loading ? (
@@ -125,9 +128,10 @@ export function ShopProducts({ id }: { id: string }) {
                 <button type="button" className={s.btn} onClick={list.reload}><RotateCw aria-hidden />ลองใหม่</button></div>
             ) : list.items.length === 0 ? (
               <div className={s.empty}><Package aria-hidden />
-                <h3>{filtering ? "ไม่พบสินค้าที่ตรงกับตัวกรอง" : "เพิ่มสินค้าชิ้นแรกของร้าน"}</h3>
-                <p>{filtering ? "ลองเปลี่ยนคำค้นหรือสถานะ" : "ใส่รูปสินค้าจริง 1-6 รูปและจุดขาย แล้วสร้างคลิปโปรโมทได้ทันที"}</p>
+                <h3>{filtering ? "ไม่พบสินค้าที่ตรงกับตัวกรอง" : affiliate ? "เพิ่มสินค้าที่คุณรับโปรโมท" : "เพิ่มสินค้าชิ้นแรกของร้าน"}</h3>
+                <p>{filtering ? "ลองเปลี่ยนคำค้นหรือสถานะ" : affiliate ? "วางลิงก์ affiliate ใส่รายละเอียดจากหน้าสินค้า แนบรูป 1-6 รูป แล้วสร้างคลิปโปรโมทได้ทันที" : "ใส่รูปสินค้าจริง 1-6 รูปและจุดขาย แล้วสร้างคลิปโปรโมทได้ทันที"}</p>
                 {!filtering && <button type="button" className={s.btnPrimary} onClick={() => setPanel("product")}><Plus aria-hidden />เพิ่มสินค้า</button>}
+                {!filtering && affiliate && <div style={{ width: "min(560px, 100%)", textAlign: "left", marginTop: 8 }}><AffiliateSources /></div>}
               </div>
             ) : (
               <div className={s.productGrid}>
@@ -145,7 +149,13 @@ export function ShopProducts({ id }: { id: string }) {
                       <span className={`${s.chip} ${p.contentCount ? s.chipOn : ""}`}><Clapperboard aria-hidden />{p.contentCount} คอนเทนต์</span>
                     </div>
                     <h3>{p.name}</h3>
-                    <span className={`${s.muted} ${s.small}`}>ขาย 30 วัน {p.recentUnits.toLocaleString("th-TH")} ชิ้น · {baht(p.recentRevenue)}</span>
+                    {affiliate ? (
+                      <span className={`${s.muted} ${s.small}`}>
+                        {[p.affiliatePlatform && PLATFORM_LABEL[p.affiliatePlatform], p.commissionRate != null ? `ค่าคอม ${p.commissionRate}%${p.price > 0 ? ` ≈ ${baht(commission(p.price, p.commissionRate))}/ชิ้น` : ""}` : "ยังไม่ใส่ค่าคอม"].filter(Boolean).join(" · ")}
+                      </span>
+                    ) : (
+                      <span className={`${s.muted} ${s.small}`}>ขาย 30 วัน {p.recentUnits.toLocaleString("th-TH")} ชิ้น · {baht(p.recentRevenue)}</span>
+                    )}
                   </article>
                 ))}
               </div>
@@ -166,7 +176,7 @@ export function ShopProducts({ id }: { id: string }) {
           onDeleted={() => router.push("/studio/marketplace")} />
       )}
       {panel === "product" && (
-        <ProductForm shopId={id} notify={toast.show} onClose={() => setPanel(null)}
+        <ProductForm shopId={id} kind={shop.kind} notify={toast.show} onClose={() => setPanel(null)}
           onSaved={(product) => router.push(`/studio/marketplace/${id}/products/${product.id}`)} />
       )}
       {toast.node}

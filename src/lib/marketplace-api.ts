@@ -5,6 +5,8 @@ import { parseEnvelope, type ParsedResponse } from "./api-envelope.ts";
 import type { CharacterVoice, CharacterVoiceInput } from "./voice-api";
 export type Platform = "tiktok_shop" | "shopee" | "lazada";
 export type ShopStatus = "active" | "inactive";
+/** seller: the user's own store. affiliate: a channel promoting other stores' products for a commission. */
+export type ShopKind = "seller" | "affiliate";
 export type ProductStatus = "active" | "draft" | "archived";
 export type ContentKind = "promo_video" | "short_film";
 export type ContentRefType = "" | "director_series" | "film_series" | "video_job";
@@ -19,6 +21,17 @@ export interface PromoCheck { hits: RuleHit[]; blocked: boolean; ownVoice: boole
 
 export const PLATFORMS: Platform[] = ["tiktok_shop", "shopee", "lazada"];
 export const PLATFORM_LABEL: Record<Platform, string> = { tiktok_shop: "TikTok Shop", shopee: "Shopee", lazada: "Lazada" };
+/**
+ * Where a creator finds products and makes affiliate links (the platforms' own affiliate centers;
+ * nothing here is fetched by us). TikTok Shop's affiliate tools live in the TikTok app, so it has
+ * steps but no web link. Checked 2026-12-07.
+ */
+export const AFFILIATE_SOURCES: Record<Platform, { url?: string; how: string }> = {
+  tiktok_shop: { how: "ในแอป TikTok เลือกสินค้าจาก Product Marketplace ใส่โชว์เคส แล้วคัดลอกลิงก์" },
+  shopee: { url: "https://affiliate.shopee.co.th/", how: "เข้าสู่ระบบ Shopee Affiliate หาสินค้า แล้วสร้างลิงก์ของคุณ" },
+  lazada: { url: "https://adsense.lazada.co.th/", how: "เข้าสู่ระบบ Lazada Affiliate หาสินค้า แล้วสร้างลิงก์ของคุณ" },
+};
+
 export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = { active: "วางขาย", draft: "ฉบับร่าง", archived: "เลิกขาย" };
 export const CONTENT_KIND_LABEL: Record<ContentKind, string> = { promo_video: "วิดีโอโปรโมท", short_film: "หนังสั้นโปรโมท" };
 
@@ -31,7 +44,7 @@ export interface Shop {
   phone: string; email: string; lineId: string; website: string; address: string;
   brandTone: string; targetAudience: string;
   tiktokShopUrl: string; shopeeUrl: string; lazadaUrl: string;
-  status: ShopStatus; productCount: number; trends: Trends | null;
+  status: ShopStatus; kind: ShopKind; productCount: number; trends: Trends | null;
   createdAt: string; updatedAt: string;
 }
 
@@ -40,6 +53,8 @@ export interface ShopBody {
   phone: string; email: string; lineId: string; website: string; address: string;
   brandTone: string; targetAudience: string;
   tiktokShopUrl: string; shopeeUrl: string; lazadaUrl: string; status: ShopStatus;
+  /** Read on create only; a shop's kind never changes. */
+  kind?: ShopKind;
 }
 
 export interface ProductImage { id: string; url: string }
@@ -53,6 +68,14 @@ export interface Product {
   id: string; shopId: string; shopName?: string; name: string; description: string; sellingPoints: string;
   category: string; sku: string; price: number; stock: number; status: ProductStatus; images: ProductImage[];
   tiktokShopUrl: string; shopeeUrl: string; lazadaUrl: string;
+  /** manual_import: typed in by the user, not verified with the platform. */
+  sourceType: "manual_import" | "official_api" | "merchant_feed";
+  /** Affiliate products: where the merchant sells it, its page, the merchant, the commission the user was told
+   * (%, null = unknown), when the price was last checked and the program's promotion terms. */
+  affiliatePlatform: Platform | ""; productUrl: string; sourceShop: string; commissionRate: number | null;
+  priceCheckedAt: string | null; termsNote: string;
+  /** Kind of the product's shop and, for affiliate products, its links; on the single-product read. */
+  shopKind?: ShopKind; links?: AffiliateLink[];
   recentUnits: number; recentRevenue: number; contentCount: number;
   suggestion: Suggestion | null; createdAt: string; updatedAt: string;
 }
@@ -61,6 +84,18 @@ export interface ProductBody {
   name: string; description: string; sellingPoints: string; category: string; sku: string;
   price: number; stock: number; status: ProductStatus; imageUploadIds: string[];
   tiktokShopUrl: string; shopeeUrl: string; lazadaUrl: string;
+  affiliatePlatform: Platform | ""; productUrl: string; sourceShop: string; commissionRate: number | null; termsNote: string;
+  /** Read on create only: the first affiliate link of an affiliate product. */
+  affiliateUrl?: string; affiliateLinkLabel?: string;
+}
+
+/** A creator's tracking link for a product, exactly as the affiliate program gave it. */
+export interface AffiliateLink { id: string; productId: string; platform: Platform; url: string; label: string; status: "active" | "inactive"; createdAt: string }
+
+/** Caption to paste when posting: full = caption + hashtags + disclosure lines (always added by the API). */
+export interface PostCaption {
+  platform: Platform; caption: string; hashtags: string[]; disclosure: string; full: string;
+  checklist: string[]; hits: RuleHit[] | null; ai: boolean;
 }
 
 /** Live state of a promo clip made from product photos (its video job). */
@@ -93,8 +128,8 @@ export interface PromoClipBody {
   aspectRatio: PromoRatio; durationSeconds: number; draft: boolean; idempotencyKey: string;
 }
 
-export interface Publish { id: string; productId: string; contentId: string | null; platform: Platform; caption: string; postUrl: string; postedOn: string; createdAt: string }
-export interface PublishBody { contentId?: string; platform: Platform; caption: string; postUrl: string; postedOn: string }
+export interface Publish { id: string; productId: string; contentId: string | null; linkId: string | null; platform: Platform; caption: string; postUrl: string; postedOn: string; createdAt: string }
+export interface PublishBody { contentId?: string; linkId?: string; platform: Platform; caption: string; postUrl: string; postedOn: string }
 
 export interface SaleRow { id: string; platform: Platform; date: string; units: number; orders: number; revenue: number }
 export interface SaleInput { platform: Platform; date: string; units: number; orders: number; revenue: number }
@@ -179,6 +214,11 @@ export const marketplaceApi = {
   createPromoClip: (productId: string, body: PromoClipBody) => call<Content>(`marketplace/products/${id(productId)}/promo-clips`, json("POST", body)),
   finalizeClip: (contentId: string, idempotencyKey: string) => call<Content>(`marketplace/contents/${id(contentId)}/finalize`, json("POST", { idempotencyKey })),
 
+  links: async (productId: string, signal?: AbortSignal) => (await call<{ items: AffiliateLink[] }>(`marketplace/products/${id(productId)}/links`, { signal })).items,
+  createLink: (productId: string, body: { platform: Platform; url: string; label: string }) => call<AffiliateLink>(`marketplace/products/${id(productId)}/links`, json("POST", body)),
+  removeLink: (linkId: string) => call<void>(`marketplace/links/${id(linkId)}`, { method: "DELETE" }),
+  postCaption: (productId: string, platform: Platform, contentId?: string) =>
+    call<PostCaption>(`marketplace/products/${id(productId)}/post-caption`, json("POST", { platform, ...(contentId ? { contentId } : {}) })),
   publishes: async (productId: string, signal?: AbortSignal) => (await call<{ items: Publish[] }>(`marketplace/products/${id(productId)}/publishes`, { signal })).items,
   createPublish: (productId: string, body: PublishBody) => call<Publish>(`marketplace/products/${id(productId)}/publishes`, json("POST", body)),
   removePublish: (publishId: string) => call<void>(`marketplace/publishes/${id(publishId)}`, { method: "DELETE" }),
@@ -193,6 +233,9 @@ export const marketplaceApi = {
     return (await call<{ uploadId: string }>("uploads", { method: "POST", body: form })).uploadId;
   },
 };
+
+/** Commission on an amount of sales at a rate in percent, rounded to satang. */
+export const commission = (amount: number, rate: number) => Math.round(amount * rate) / 100;
 
 export const failText = (e: unknown) => e instanceof MarketplaceApiError ? e.message : "ทำรายการไม่สำเร็จ กรุณาลองใหม่";
 export const baht = (n: number) => `฿${n.toLocaleString("th-TH", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;

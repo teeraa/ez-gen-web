@@ -16,7 +16,8 @@ const VOICE_MAX = 300;
 const ACTOR_MAX = 200;
 const SECONDS = [10, 15, 20, 30];
 /** Rough pace of a Thai voice-over (characters without spaces per second), for the coverage meter. */
-const THAI_CHARS_PER_SEC = 9;
+// Uploaded and cloned voices often speak slower than the presets; the API measures the real take.
+const THAI_CHARS_PER_SEC = 8;
 const RATIO_LABEL: Record<PromoRatio, string> = { "9:16": "แนวตั้ง 9:16", "1:1": "จัตุรัส 1:1", "16:9": "แนวนอน 16:9" };
 const ACTORS: { key: PromoActor; label: string }[] = [{ key: "human", label: "คน" }, { key: "animal", label: "สัตว์" }, { key: "", label: "ไม่มี (โชว์สินค้าอย่างเดียว)" }];
 const ACTOR_HINT: Record<PromoActor, string> = { human: "เช่น ผู้หญิงวัยทำงาน 25-35 ปี · วัยรุ่นสายสตรีท · คุณแม่ลูกอ่อน", animal: "เช่น แมวส้มขนสั้น · สุนัขโกลเด้นรีทรีฟเวอร์", "": "" };
@@ -38,6 +39,8 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
 }) {
   const max = options.maxImages;
   const [step, setStep] = useState<Step>(1);
+  // The page toast sits behind the drawer, so failures are also shown where the person is looking.
+  const [failure, setFailure] = useState<{ text: string; step?: Step } | null>(null);
   const [picked, setPicked] = useState<string[]>(() => product.images.slice(0, max).map((img) => img.id));
   const [extra, setExtra] = useState<ProductImage[]>([]);
   const [style, setStyle] = useState<PromoStyle>(options.styles[0]?.key ?? "showcase");
@@ -111,6 +114,7 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
       const must = out.hits?.filter((h) => h.level === "must").length ?? 0;
       notify(must ? `AI เขียนบทแล้ว แต่มี ${must} คำที่ต้องแก้ก่อนสร้าง` : out.ai ? "AI เขียนบทให้แล้ว ตรวจและแก้ได้ก่อนสร้าง" : "ใส่บทตั้งต้นจากข้อมูลสินค้าแล้ว");
     } catch (e) {
+      setFailure({ text: failText(e) });
       notify(failText(e));
     } finally {
       setWriting(false);
@@ -120,6 +124,7 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
   const submit = async () => {
     if (!canSubmit) return;
     setBusy(true);
+    setFailure(null);
     try {
       const created = await marketplaceApi.createPromoClip(product.id, {
         style, scene: scene.trim(), voiceover: words, actor, actorDescription: actor ? actorDescription.trim() : "",
@@ -132,6 +137,8 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
       // Only a lost connection may be retried with the same key; any answer from the server means the
       // next try is a new request (otherwise it would replay the refused one).
       if (e instanceof MarketplaceApiError && e.status !== 0) key.current = crypto.randomUUID();
+      const fixIn: Step | undefined = e instanceof MarketplaceApiError && ["VOICE_TOO_LONG", "RULE_MUST", "VOICE_REQUIRED", "VOICE_REJECTED", "PROMPT_TOO_LONG"].includes(e.code) ? 3 : undefined;
+      setFailure({ text: failText(e), step: fixIn });
       notify(failText(e));
     } finally {
       setBusy(false);
@@ -197,6 +204,7 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
           {writing ? <Loader2 className={m.spin} aria-hidden /> : <Sparkles aria-hidden />}
           {options.scriptAvailable ? "ให้ AI เขียนบท ใครพูด และผู้ใช้ในคลิป" : "ใส่บทตั้งต้นจากข้อมูลสินค้า"}
         </button>
+        {failure && <FailureNote failure={{ text: failure.text }} onFix={setStep} />}
         <label className={w.field}><span className={w.fieldRow}>ลำดับช็อต<span className={w.counter}>{scene.length}/{SCENE_MAX}</span></span>
           <textarea value={scene} maxLength={SCENE_MAX} style={{ minHeight: 130 }} placeholder={"ช็อต 1: ฮุก 3 วินาทีแรก เห็นสินค้าชัด\nช็อต 2: ผู้ใช้ใช้สินค้าจริง\nช็อต 3: สินค้าเต็มเฟรม"} onChange={(e) => setScene(e.target.value)} />
         </label>
@@ -257,6 +265,7 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
         <button type="button" className={`${w.primary} ${w.block}`} disabled={!canSubmit} onClick={() => void submit()}>
           {busy ? <Loader2 className={m.spin} aria-hidden /> : <Wand2 aria-hidden />}{busy && voicePoints ? "กำลังสร้างเสียงพากย์…" : `สร้างคลิปโปรโมท · ${videoPoints + voicePoints} พอยต์`}
         </button>
+        {failure && <FailureNote failure={failure} onFix={(n) => { setStep(n); }} />}
       </FlowStep>
     </div>
   );
@@ -275,6 +284,15 @@ function FlowStep({ n, title, summary, step, done, onOpen, children }: {
       </button>
       {open && <div className={m.flowBody}>{children}</div>}
     </section>
+  );
+}
+
+function FailureNote({ failure, onFix }: { failure: { text: string; step?: Step }; onFix: (n: Step) => void }) {
+  return (
+    <div className={m.failure} role="alert">
+      <span>{failure.text}</span>
+      {failure.step && <button type="button" className={m.failureFix} onClick={() => onFix(failure.step!)}>แก้บทและเสียง</button>}
+    </div>
   );
 }
 

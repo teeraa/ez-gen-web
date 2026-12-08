@@ -23,15 +23,6 @@ export const metadata: Metadata = {
   description: "สร้างตัวละครครั้งเดียว ใช้ซ้ำได้ทุกฉาก พิมพ์ไอเดียเป็นภาษาไทย แล้วรับวิดีโอพร้อมบทพูด ลองแบบร่าง 480p ก่อนสร้างฉบับ 1080p",
 };
 
-function interleave<T>(a: T[], b: T[]): T[] {
-  const out: T[] = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if (i < a.length) out.push(a[i]);
-    if (i < b.length) out.push(b[i]);
-  }
-  return out;
-}
-
 // Signed in: the same sidebar + navbar as the studio, so moving between pages feels continuous.
 async function LandingChrome() {
   const user = await getCurrentUser();
@@ -45,8 +36,9 @@ export default async function Home() {
   const videos = items.filter((item) => item.mediaType !== "image" && item.slot !== "character" && item.slot !== "product");
   const shots = videos.filter((item) => item.slot === "editor");
   const showcased = videos.filter((item) => item.slot !== "editor");
-  // The reel shows every video, sword-fight shots included, interleaved for variety.
-  const reel = interleave(shots, showcased);
+  // The reel shows only the clips curated for it (slot "reel"); the editor-demo shots fill it
+  // only when nothing is curated for the reel.
+  const reel = showcased.length ? showcased : shots;
   const character = items.find((item) => item.slot === "character");
   const product = items.find((item) => item.slot === "product");
   // Character Lock only claims "same character" when the shots really share one.
@@ -232,7 +224,9 @@ export default async function Home() {
             <footer className={s.footer}>
               <div className={s.wrap}>
                 <span>© 2026 Story Flow</span>
-                <span>ข้อกำหนด · ความเป็นส่วนตัว · ติดต่อเรา</span>
+                <span>
+                  <Link href="/terms">ข้อกำหนด</Link> · <Link href="/privacy">ความเป็นส่วนตัว</Link>
+                </span>
               </div>
             </footer>
           </div>

@@ -2,12 +2,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronLeft, Loader2, Package, Pencil, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ExternalLink, Loader2, Package, Pencil, Sparkles } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import s from "./mp.module.css";
 import { useToast } from "@/components/workbench/workbench-ui";
-import { PRODUCT_STATUS_LABEL, baht, failText, marketplaceApi, type Content, type Product, type Publish } from "@/lib/marketplace-api";
-import { Crumbs, ProductForm } from "./marketplace-ui";
+import { PLATFORM_LABEL, PRODUCT_STATUS_LABEL, baht, commission, failText, marketplaceApi, safeLink, thaiDate, type Content, type Product, type Publish } from "@/lib/marketplace-api";
+import { Crumbs, KIND_TEXT, ProductForm } from "./marketplace-ui";
+import { AffiliateLinks, CopyButton } from "./affiliate-links";
 import { ChannelPills } from "./shop-list";
 import { ProductContents, type ContentDraft } from "./product-contents";
 import { ProductShare } from "./product-share";
@@ -80,6 +81,12 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
     { id: "sales", title: "ยอดขาย", status: `30 วัน ${product.recentUnits.toLocaleString("th-TH")} ชิ้น`, done: product.recentUnits > 0 },
   ];
   const image = product.images[Math.min(cover, product.images.length - 1)];
+  const affiliate = product.shopKind === "affiliate";
+  const place = KIND_TEXT[product.shopKind ?? "seller"].place;
+  const links = product.links ?? [];
+  const rate = product.commissionRate;
+  const productPage = safeLink(product.productUrl);
+  if (affiliate) steps[3].status = `30 วัน ${product.recentUnits.toLocaleString("th-TH")} ชิ้น${rate != null ? ` · ค่าคอม ≈ ${baht(commission(product.recentRevenue, rate))}` : ""}`;
 
   return (
     <div className={w.page}>
@@ -88,9 +95,9 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
         <div ref={studioRef} className={s.studio} style={height ? { height } : undefined}>
           <aside className={s.rail} aria-label="สินค้า">
             <div className={s.railTop}>
-              <Link href={shopHref} className={s.iconBtn} aria-label={`กลับไปร้าน ${product.shopName || ""}`.trim()} title="กลับไปหน้าร้าน"><ChevronLeft aria-hidden /></Link>
+              <Link href={shopHref} className={s.iconBtn} aria-label={`กลับไป${place} ${product.shopName || ""}`.trim()} title={`กลับไปหน้า${place}`}><ChevronLeft aria-hidden /></Link>
               <div className={s.railShop}>
-                <span>ร้าน</span>
+                <span>{affiliate ? "ช่อง affiliate" : "ร้าน"}</span>
                 <b>{product.shopName || "ร้านค้า"}</b>
               </div>
             </div>
@@ -120,8 +127,23 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
                 ? <span className={s.railPrice}>{baht(product.price)}</span>
                 : <button type="button" className={s.railPriceEmpty} onClick={() => setStep("info")}>ยังไม่ใส่ราคา · ใส่ราคา</button>}
               <h1 className={s.railTitle}>{product.name}</h1>
-              {(product.category || product.sku) && <p className={`${s.muted} ${s.small}`}>{[product.category, product.sku && `SKU ${product.sku}`].filter(Boolean).join(" · ")}</p>}
+              {affiliate ? (
+                <p className={`${s.muted} ${s.small}`}>
+                  {[product.sourceShop && `ร้าน ${product.sourceShop}`, product.affiliatePlatform && PLATFORM_LABEL[product.affiliatePlatform]].filter(Boolean).join(" · ") || "ยังไม่ระบุร้านเจ้าของสินค้า"}
+                  {product.priceCheckedAt && <><br />ตรวจราคาเมื่อ {thaiDate(product.priceCheckedAt)} · ข้อมูลที่กรอกเอง</>}
+                </p>
+              ) : (product.category || product.sku) && <p className={`${s.muted} ${s.small}`}>{[product.category, product.sku && `SKU ${product.sku}`].filter(Boolean).join(" · ")}</p>}
             </div>
+            {affiliate ? (
+              <div>
+                <dl className={s.stats}>
+                  <div><dt>ค่าคอม</dt><dd>{rate != null ? `${rate}%` : "—"}</dd></div>
+                  <div><dt>ต่อชิ้น ≈</dt><dd>{rate != null && product.price > 0 ? baht(commission(product.price, rate)) : "—"}</dd></div>
+                  <div><dt>30 วัน ≈</dt><dd>{rate != null ? baht(commission(product.recentRevenue, rate)) : "—"}</dd></div>
+                </dl>
+                <p className={s.note} style={{ marginTop: 6 }}>ค่าคอมประมาณจากเปอร์เซ็นต์ที่คุณกรอก ค่าคอมจริงตามรายงานของแพลตฟอร์ม</p>
+              </div>
+            ) : (
             <div>
               <dl className={s.stats}>
                 <div><dt>สต็อก</dt><dd>{product.stock.toLocaleString("th-TH")}</dd></div>
@@ -130,12 +152,25 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
               </dl>
               <p className={s.note} style={{ marginTop: 6 }}>ขายได้และรายได้ นับ 30 วันล่าสุด</p>
             </div>
+            )}
+            {affiliate ? (
+              <div className={s.railSection}>
+                <span className={s.railLabel}>ลิงก์ affiliate ({links.length})</span>
+                {links[0] ? (
+                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                    <CopyButton text={links[0].url} label="คัดลอกลิงก์ affiliate" notify={toast.show} />
+                    {productPage && <a className={`${s.btn} ${s.sm}`} href={productPage} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />หน้าสินค้า</a>}
+                  </div>
+                ) : <button type="button" className={s.railLink} onClick={() => setStep("info")}>ยังไม่มีลิงก์ · เพิ่มลิงก์</button>}
+              </div>
+            ) : (
             <div className={s.railSection}>
               <span className={s.railLabel}>ช่องทางขาย</span>
               {product.tiktokShopUrl || product.shopeeUrl || product.lazadaUrl
                 ? <ChannelPills source={product} />
                 : <button type="button" className={s.railLink} onClick={() => setStep("info")}>ยังไม่ใส่ลิงก์สินค้า · เพิ่มลิงก์</button>}
             </div>
+            )}
             <button type="button" className={`${s.btnTint} ${s.block}`} onClick={() => setStep("info")}><Pencil aria-hidden />แก้ไขข้อมูลสินค้า</button>
           </aside>
 
@@ -155,10 +190,14 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
                   <div><h2 className={s.h2}>ข้อมูลสินค้า</h2><p className={s.note}>รูปจริงและจุดขายคือวัตถุดิบของคลิป AI ใช้รูปเป็นต้นแบบหน้าตาสินค้า และใช้จุดขายเขียนบท</p></div>
                   {infoDone && <button type="button" className={s.btnPrimary} onClick={() => setStep("clips")}>ไปสร้างคลิป</button>}
                 </div>
-                <ProductForm key={product.updatedAt} shopId={shopId} initial={product} notify={toast.show}
-                  onSaved={(saved) => setProduct({ ...saved, shopName: saved.shopName ?? product.shopName })}
+                <ProductForm key={product.updatedAt} shopId={shopId} kind={product.shopKind} initial={product} notify={toast.show}
+                  onSaved={(saved) => setProduct({ ...saved, shopName: saved.shopName ?? product.shopName, shopKind: saved.shopKind ?? product.shopKind, links: saved.links ?? product.links })}
                   onDeleted={() => router.push(shopHref)} />
               </section>
+            )}
+            {step === "info" && affiliate && (
+              <AffiliateLinks productId={product.id} platform={product.affiliatePlatform} links={links} notify={toast.show}
+                onChange={(next) => setProduct({ ...product, links: next })} />
             )}
             {step === "clips" && (
               <>
@@ -182,7 +221,7 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
               <ProductShare key={shareContentId} product={product} contents={contents} publishes={publishes} setPublishes={setPublishes}
                 initialContentId={shareContentId} notify={toast.show} onAskAdvice={() => { setIdeas(true); setStep("clips"); }} />
             )}
-            {step === "sales" && <ProductSales productId={product.id} publishes={publishes} notify={toast.show} />}
+            {step === "sales" && <ProductSales productId={product.id} publishes={publishes} commissionRate={affiliate ? rate : undefined} notify={toast.show} />}
           </div>
         </div>
       </div>

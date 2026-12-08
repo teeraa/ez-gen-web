@@ -4,7 +4,7 @@ import { BarChart3, FileUp, Loader2, Plus, Trash2 } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
 import {
-  PLATFORMS, PLATFORM_LABEL, baht, failText, marketplaceApi, parseSalesCsv, thaiDate, todayISO,
+  PLATFORMS, PLATFORM_LABEL, baht, commission, failText, marketplaceApi, parseSalesCsv, thaiDate, todayISO,
   type Platform, type Publish, type Sales, type SaleInput, type SaleRow,
 } from "@/lib/marketplace-api";
 
@@ -44,7 +44,9 @@ function compare(publish: Publish, sales: Sales): { before: number; after: numbe
   return { before, after };
 }
 
-export function ProductSales({ productId, publishes, notify }: { productId: string; publishes: Publish[]; notify: (text: string) => void }) {
+/** commissionRate: set for affiliate products (null = the user has not entered one); undefined for a seller's own. */
+export function ProductSales({ productId, publishes, commissionRate, notify }: { productId: string; publishes: Publish[]; commissionRate?: number | null; notify: (text: string) => void }) {
+  const affiliate = commissionRate !== undefined;
   const [days, setDays] = useState<number>(30);
   const [sales, setSales] = useState<Sales | null>(null);
   const [error, setError] = useState("");
@@ -113,7 +115,7 @@ export function ProductSales({ productId, publishes, notify }: { productId: stri
           <input type="file" accept=".csv,text/csv" hidden disabled={busy} onChange={(e) => { void importCsv(e.target.files?.[0]); e.target.value = ""; }} />
         </label>
       </div>
-      <p className={w.note} style={{ textAlign: "left" }}>ยอดขายเป็นตัวเลขที่คุณบันทึกเองหรือนำเข้าจากรายงานของแพลตฟอร์ม · CSV ต้องมีคอลัมน์ date (YYYY-MM-DD), platform, units และใส่ orders, revenue เพิ่มได้ · บันทึกวันและแพลตฟอร์มเดิมซ้ำจะแทนที่ค่าเก่า</p>
+      <p className={w.note} style={{ textAlign: "left" }}>{affiliate ? "ยอดขายที่มาจากลิงก์ของคุณ ดูได้ในรายงาน affiliate ของแพลตฟอร์ม · " : ""}ยอดขายเป็นตัวเลขที่คุณบันทึกเองหรือนำเข้าจากรายงานของแพลตฟอร์ม · CSV ต้องมีคอลัมน์ date (YYYY-MM-DD), platform, units และใส่ orders, revenue เพิ่มได้ · บันทึกวันและแพลตฟอร์มเดิมซ้ำจะแทนที่ค่าเก่า</p>
 
       {error && <div className={w.empty} style={{ padding: 32 }}><BarChart3 aria-hidden /><h3>โหลดยอดขายไม่สำเร็จ</h3><p>{error}</p>
         <button type="button" className={w.secondary} onClick={() => setNonce((n) => n + 1)}>ลองใหม่</button></div>}
@@ -123,7 +125,13 @@ export function ProductSales({ productId, publishes, notify }: { productId: stri
         <>
           <div className={m.stats}>
             <div className={m.stat}><span>ขายได้</span><b>{sales.total.units.toLocaleString("th-TH")} ชิ้น</b><small>{thaiDate(sales.from)} – {thaiDate(sales.to)}</small></div>
-            <div className={m.stat}><span>รายได้</span><b>{baht(sales.total.revenue)}</b><small>{sales.total.orders.toLocaleString("th-TH")} ออเดอร์</small></div>
+            <div className={m.stat}><span>{affiliate ? "ยอดขาย" : "รายได้"}</span><b>{baht(sales.total.revenue)}</b><small>{sales.total.orders.toLocaleString("th-TH")} ออเดอร์</small></div>
+            {affiliate && (
+              <div className={m.stat}><span>ค่าคอมโดยประมาณ</span>
+                <b>{commissionRate != null ? baht(commission(sales.total.revenue, commissionRate)) : "—"}</b>
+                <small>{commissionRate != null ? `${commissionRate}% ของยอดขาย · ค่าคอมจริงตามรายงานแพลตฟอร์ม` : "ใส่ % ค่าคอมในข้อมูลสินค้าเพื่อประมาณ"}</small>
+              </div>
+            )}
             {sales.byPlatform.map((p) => p.platform && (
               <div key={p.platform} className={m.stat}><span>{PLATFORM_LABEL[p.platform]}</span><b>{p.units.toLocaleString("th-TH")} ชิ้น</b><small>{baht(p.revenue)}</small></div>
             ))}
@@ -182,7 +190,7 @@ export function ProductSales({ productId, publishes, notify }: { productId: stri
                 <label className={w.field}>จำนวนออเดอร์
                   <input inputMode="numeric" value={entry.orders} placeholder="0" onChange={(e) => setEntry({ ...entry, orders: e.target.value.replace(/\D/g, "") })} />
                 </label>
-                <label className={`${w.field} ${m.wide}`}>รายได้ (บาท)
+                <label className={`${w.field} ${m.wide}`}>{affiliate ? "ยอดขาย (บาท)" : "รายได้ (บาท)"}
                   <input inputMode="decimal" value={entry.revenue} placeholder="0" onChange={(e) => setEntry({ ...entry, revenue: e.target.value.replace(/[^\d.]/g, "") })} />
                 </label>
               </div>

@@ -1,9 +1,9 @@
 "use client";
 import { useState, type Dispatch, type SetStateAction } from "react";
-import { Copy, ExternalLink, Loader2, Send, Sparkles, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Loader2, Send, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
-import { PLATFORMS, PLATFORM_LABEL, failText, marketplaceApi, safeLink, thaiDate, todayISO, type Content, type Platform, type Product, type Publish } from "@/lib/marketplace-api";
+import { PLATFORMS, PLATFORM_LABEL, failText, marketplaceApi, safeLink, thaiDate, todayISO, type Content, type Platform, type PostCaption, type Product, type Publish } from "@/lib/marketplace-api";
 import { channelUrl } from "./marketplace-ui";
 
 const CAPTION_MAX = 2200;
@@ -16,21 +16,45 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
   product: Product; contents: Content[]; publishes: Publish[]; setPublishes: Dispatch<SetStateAction<Publish[]>>;
   initialContentId: string; onAskAdvice: () => void; notify: (text: string) => void;
 }) {
-  const [platform, setPlatform] = useState<Platform>("tiktok_shop");
+  const affiliate = product.shopKind === "affiliate";
+  const links = product.links ?? [];
+  const [platform, setPlatform] = useState<Platform>(product.affiliatePlatform || "tiktok_shop");
+  const [linkId, setLinkId] = useState(() => (links.find((l) => l.platform === (product.affiliatePlatform || "tiktok_shop")) ?? links[0])?.id ?? "");
+  const [drafting, setDrafting] = useState(false);
+  const [draft, setDraft] = useState<PostCaption | null>(null);
   const [contentId, setContentId] = useState(contents.some((c) => c.id === initialContentId) ? initialContentId : "");
   const [caption, setCaption] = useState("");
   const [postUrl, setPostUrl] = useState("");
   const [postedOn, setPostedOn] = useState(todayISO);
   const [busy, setBusy] = useState(false);
 
-  const aiCaption = product.suggestion?.captions.find((c) => c.platform === platform)?.caption;
-  const listing = channelUrl(product, platform);
+  const listing = affiliate ? safeLink(product.productUrl) : channelUrl(product, platform);
   const titleOf = (id: string | null) => contents.find((c) => c.id === id)?.title;
+  const link = links.find((l) => l.id === linkId);
+  const linkName = (id: string | null) => { const l = links.find((x) => x.id === id); return l ? `${PLATFORM_LABEL[l.platform]}${l.label ? ` · ${l.label}` : ""}` : ""; };
+  void onAskAdvice;
 
-  const applyAiCaption = () => {
-    if (!aiCaption) { onAskAdvice(); return; }
-    setCaption([aiCaption, product.suggestion?.hashtags.join(" ")].filter(Boolean).join("\n\n").slice(0, CAPTION_MAX));
+  const pick = (p: Platform) => {
+    setPlatform(p);
+    setDraft(null);
+    const match = links.find((l) => l.platform === p);
+    if (match) setLinkId(match.id);
   };
+  // The API writes the caption and always adds the disclosure lines (affiliate link, AI-made clip).
+  const writeCaption = async () => {
+    if (caption.trim() && !window.confirm("แทนที่แคปชันที่เขียนไว้?")) return;
+    setDrafting(true);
+    try {
+      const out = await marketplaceApi.postCaption(product.id, platform, contentId || undefined);
+      setDraft(out);
+      setCaption(out.full.slice(0, CAPTION_MAX));
+    } catch (e) {
+      notify(failText(e));
+    } finally {
+      setDrafting(false);
+    }
+  };
+  const disclosureMissing = affiliate && caption.trim() !== "" && !/affiliate|ค่าคอม/i.test(caption);
   const copy = async () => {
     try { await navigator.clipboard.writeText(caption); notify("คัดลอกแคปชันแล้ว"); }
     catch { notify("คัดลอกไม่สำเร็จ กรุณาเลือกข้อความแล้วคัดลอกเอง"); }
@@ -39,7 +63,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
   const save = async () => {
     setBusy(true);
     try {
-      const created = await marketplaceApi.createPublish(product.id, { platform, caption: caption.trim(), postUrl: postUrl.trim(), postedOn, ...(contentId ? { contentId } : {}) });
+      const created = await marketplaceApi.createPublish(product.id, { platform, caption: caption.trim(), postUrl: postUrl.trim(), postedOn, ...(contentId ? { contentId } : {}), ...(affiliate && linkId ? { linkId } : {}) });
       setPublishes((items) => [created, ...items].sort((a, b) => b.postedOn.localeCompare(a.postedOn)));
       setPostUrl("");
       notify("บันทึกการโพสต์แล้ว");
@@ -64,11 +88,11 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
     <div className={m.two}>
       <form className={w.panel} aria-label="แชร์ไปแพลตฟอร์ม" onSubmit={(e) => { e.preventDefault(); if (!busy && postedOn) void save(); }}>
         <h2>แชร์ไปแพลตฟอร์ม</h2>
-        <p className={m.notice}>ระยะนี้ยังไม่เชื่อมบัญชีแพลตฟอร์ม ระบบเตรียมแคปชันให้ คุณโพสต์เองบนแพลตฟอร์ม แล้วกลับมาบันทึกไว้ที่นี่</p>
+        <p className={m.notice}>ระยะนี้ยังไม่เชื่อมบัญชีแพลตฟอร์ม ระบบเตรียมแคปชันให้ คุณตรวจคลิปแล้วโพสต์เองบนแพลตฟอร์ม แล้วกลับมาบันทึกไว้ที่นี่</p>
         <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ marginBottom: 6 }}>แพลตฟอร์ม</legend>
           <div className={w.chips}>
-            {PLATFORMS.map((p) => <button key={p} type="button" aria-pressed={platform === p} onClick={() => setPlatform(p)}>{PLATFORM_LABEL[p]}</button>)}
+            {PLATFORMS.map((p) => <button key={p} type="button" aria-pressed={platform === p} onClick={() => pick(p)}>{PLATFORM_LABEL[p]}</button>)}
           </div>
         </fieldset>
         <label className={w.field}>คอนเทนต์ที่ใช้โพสต์
@@ -77,19 +101,41 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
             {contents.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
           </select>
         </label>
+        {affiliate && (
+          <label className={w.field}>ลิงก์ affiliate ที่ใช้
+            {links.length === 0 ? <small>ยังไม่มีลิงก์ เพิ่มได้ที่ขั้น “ข้อมูลสินค้า”</small> : (
+              <select value={linkId} onChange={(e) => setLinkId(e.target.value)}>
+                {links.map((l) => <option key={l.id} value={l.id}>{PLATFORM_LABEL[l.platform]}{l.label ? ` · ${l.label}` : ""}</option>)}
+              </select>
+            )}
+            {link && link.platform !== platform && <small>ลิงก์นี้เป็นของ {PLATFORM_LABEL[link.platform]} ไม่ใช่ {PLATFORM_LABEL[platform]}</small>}
+          </label>
+        )}
         <label className={w.field}><span className={w.fieldRow}>แคปชัน<span className={w.counter}>{caption.length}/{CAPTION_MAX}</span></span>
-          <textarea value={caption} maxLength={CAPTION_MAX} onChange={(e) => setCaption(e.target.value)} placeholder="เขียนแคปชัน หรือกด “ใช้แคปชันจาก AI”" />
+          <textarea value={caption} maxLength={CAPTION_MAX} onChange={(e) => setCaption(e.target.value)} placeholder="กด “เขียนแคปชัน” ให้ระบบร่างพร้อมป้ายเปิดเผย หรือเขียนเอง" />
+          {disclosureMissing && <small className={m.down}>แคปชันยังไม่มีข้อความเปิดเผยว่าเป็นลิงก์ affiliate ควรใส่ก่อนโพสต์</small>}
         </label>
         <div className={w.toolbar}>
-          <button type="button" className={w.secondary} onClick={applyAiCaption}><Sparkles aria-hidden />{aiCaption ? "ใช้แคปชันจาก AI" : "ขอแคปชันจาก AI"}</button>
+          <button type="button" className={w.secondary} disabled={drafting} onClick={() => void writeCaption()}>
+            {drafting ? <Loader2 className={m.spin} aria-hidden /> : <Sparkles aria-hidden />}{drafting ? "กำลังเขียน…" : "เขียนแคปชัน"}
+          </button>
           <button type="button" className={w.secondary} disabled={!caption} onClick={() => void copy()}><Copy aria-hidden />คัดลอกแคปชัน</button>
-          {listing && <a className={w.secondary} href={listing} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />เปิดสินค้าบน {PLATFORM_LABEL[platform]}</a>}
+          {affiliate && link && <button type="button" className={w.secondary} onClick={() => void navigator.clipboard.writeText(link.url).then(() => notify("คัดลอกลิงก์ affiliate แล้ว"), () => notify("คัดลอกไม่สำเร็จ"))}><Copy aria-hidden />คัดลอกลิงก์ affiliate</button>}
+          {listing && <a className={w.secondary} href={listing} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />เปิดหน้าสินค้า</a>}
         </div>
-        <ol className={m.steps}>
-          <li>ดาวน์โหลดวิดีโอจากงานที่ผูกไว้ในแท็บ “คอนเทนต์โปรโมท”</li>
-          <li>โพสต์บน {PLATFORM_LABEL[platform]} พร้อมแคปชันด้านบน และผูกสินค้าในโพสต์</li>
-          <li>วางลิงก์โพสต์และวันที่โพสต์ด้านล่าง แล้วกดบันทึก</li>
-        </ol>
+        {draft?.hits && draft.hits.length > 0 && (
+          <ul className={m.notice} style={{ margin: 0, paddingLeft: 26 }}>
+            {draft.hits.map((h, i) => <li key={`${h.ruleId}-${i}`}>“{h.match}” {h.message} · {h.suggestion}</li>)}
+          </ul>
+        )}
+        <div className={m.checklist} aria-label="ก่อนโพสต์">
+          <b><ShieldCheck aria-hidden />ก่อนโพสต์บน {PLATFORM_LABEL[platform]}</b>
+          <ol className={m.steps}>
+            <li>ดูคลิปให้จบ ตรวจว่าสินค้าตรงกับของจริง แล้วดาวน์โหลดจากขั้น “สร้างคลิป”</li>
+            {(draft?.checklist ?? [affiliate ? "ใส่ลิงก์หรือผูกสินค้าด้วยบัญชี affiliate ของคุณ ระบบไม่ได้ผูกตะกร้าให้" : "ผูกสินค้าจากร้านของคุณในโพสต์", "เปิดป้ายเนื้อหาที่สร้างด้วย AI ตามที่แพลตฟอร์มมีให้"]).map((c) => <li key={c}>{c}</li>)}
+            <li>โพสต์แล้ววางลิงก์โพสต์และวันที่ด้านล่าง แล้วกดบันทึก</li>
+          </ol>
+        </div>
         <div className={m.formGrid}>
           <label className={w.field}>ลิงก์โพสต์ (ไม่บังคับ)
             <input value={postUrl} maxLength={500} placeholder="https://" onChange={(e) => setPostUrl(e.target.value)} />
@@ -114,7 +160,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
               return (
                 <article key={p.id} className={m.item}>
                   <div className={m.itemTop}>
-                    <h3>{PLATFORM_LABEL[p.platform]} · {thaiDate(p.postedOn)}</h3>
+                    <h3>{PLATFORM_LABEL[p.platform]} · {thaiDate(p.postedOn)}{linkName(p.linkId) ? <small style={{ fontWeight: 400, color: "var(--wb-muted)" }}> · ลิงก์ {linkName(p.linkId)}</small> : null}</h3>
                     {titleOf(p.contentId) && <span className={`${w.tag} ${w.tagAccent}`}>{titleOf(p.contentId)}</span>}
                   </div>
                   {p.caption && <p className={w.clamp} style={{ whiteSpace: "pre-line" }}>{p.caption}</p>}

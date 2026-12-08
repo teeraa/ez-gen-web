@@ -1,0 +1,94 @@
+.page {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+.bar {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
+.barIn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 20px;
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 14px 20px;
+}
+.brand {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--text);
+  text-decoration: none;
+}
+.switch {
+  display: flex;
+  gap: 4px;
+  font-size: 15px;
+}
+.switch a {
+  padding: 6px 12px;
+  border-radius: 999px;
+  color: var(--muted);
+  text-decoration: none;
+}
+.switch a[aria-current="page"] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.doc {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 48px 20px 96px;
+}
+.doc h1 {
+  margin: 0 0 6px;
+  font-size: clamp(30px, 5vw, 40px);
+  line-height: 1.2;
+  font-weight: 650;
+}
+.meta {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 15px;
+}
+.lang {
+  margin: 0 0 40px;
+  font-size: 15px;
+}
+.lang a {
+  color: var(--purple);
+}
+.doc h2 {
+  margin: 40px 0 10px;
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 600;
+}
+.doc p,
+.doc li {
+  max-width: 68ch;
+}
+.doc ul {
+  padding-left: 1.2em;
+}
+.doc li + li {
+  margin-top: 6px;
+}
+.doc a {
+  color: var(--purple);
+}
+.en {
+  margin-top: 72px;
+  padding-top: 40px;
+  border-top: 1px solid var(--border);
+}
+.en h1 {
+  font-size: clamp(26px, 4vw, 32px);
+}
