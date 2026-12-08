@@ -1,19 +1,25 @@
 import { cacheLife } from "next/cache"
 import type { AspectRatio, PublicShareDTO } from "@/types/api"
+import { clientIPHeader } from "@/lib/client-ip"
 
 const API_URL = process.env.API_URL ?? "http://localhost:8080"
 
 // 256-bit base64url tokens are exactly 43 chars; anything else can't exist, so skip the backend call.
 const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
 
-// Cached for 60s: the backend rate-limits /public per client IP and every request from this
-// server shares one IP. Revocation is allowed to lag by up to a minute (backend contract).
+// The backend rate-limits /public per visitor IP, so the visitor address is forwarded
+// (X-Client-IP); otherwise every visitor would share this server's single bucket.
 export async function getPublicShare(token: string): Promise<PublicShareDTO | null> {
+  if (!TOKEN_RE.test(token)) return null
+  return lookupPublicShare(token, await clientIPHeader())
+}
+
+// Cached for 60s per token and visitor. Revocation is allowed to lag by up to a minute (backend contract).
+async function lookupPublicShare(token: string, client: Record<string, string>): Promise<PublicShareDTO | null> {
   "use cache"
   cacheLife({ stale: 60, revalidate: 60, expire: 300 })
 
-  if (!TOKEN_RE.test(token)) return null
-  const res = await fetch(`${API_URL}/api/v1/public/shares/${token}`, { headers: { Accept: "application/json" } })
+  const res = await fetch(`${API_URL}/api/v1/public/shares/${token}`, { headers: { Accept: "application/json", ...client } })
   if (res.status === 404) return null
   if (!res.ok) throw new Error(`share lookup failed: ${res.status}`)
   const json = (await res.json()) as { payload: PublicShareDTO }

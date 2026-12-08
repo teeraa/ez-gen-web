@@ -5,6 +5,7 @@ import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
 import { PLATFORMS, PLATFORM_LABEL, failText, marketplaceApi, safeLink, thaiDate, todayISO, type Content, type Platform, type PostCaption, type Product, type Publish } from "@/lib/marketplace-api";
 import { channelUrl } from "./marketplace-ui";
+import { TikTokSend } from "./tiktok-send";
 
 const CAPTION_MAX = 2200;
 
@@ -88,7 +89,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
     <div className={m.two}>
       <form className={w.panel} aria-label="แชร์ไปแพลตฟอร์ม" onSubmit={(e) => { e.preventDefault(); if (!busy && postedOn) void save(); }}>
         <h2>แชร์ไปแพลตฟอร์ม</h2>
-        <p className={m.notice}>ระยะนี้ยังไม่เชื่อมบัญชีแพลตฟอร์ม ระบบเตรียมแคปชันให้ คุณตรวจคลิปแล้วโพสต์เองบนแพลตฟอร์ม แล้วกลับมาบันทึกไว้ที่นี่</p>
+        <p className={m.notice}>ระบบเตรียมแคปชันให้ คุณตรวจคลิปแล้วโพสต์เองบนแพลตฟอร์ม แล้วกลับมาบันทึกไว้ที่นี่ สำหรับ TikTok ส่งคลิปเข้าแอปเป็นแบบร่างได้โดยไม่ต้องดาวน์โหลด</p>
         <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
           <legend style={{ marginBottom: 6 }}>แพลตฟอร์ม</legend>
           <div className={w.chips}>
@@ -128,6 +129,7 @@ export function ProductShare({ product, contents, publishes, setPublishes, initi
             {draft.hits.map((h, i) => <li key={`${h.ruleId}-${i}`}>“{h.match}” {h.message} · {h.suggestion}</li>)}
           </ul>
         )}
+        {platform === "tiktok_shop" && <TikTokSend content={contents.find((c) => c.id === contentId)} caption={caption} affiliate={affiliate} notify={notify} />}
         <div className={m.checklist} aria-label="ก่อนโพสต์">
           <b><ShieldCheck aria-hidden />ก่อนโพสต์บน {PLATFORM_LABEL[platform]}</b>
           <ol className={m.steps}>

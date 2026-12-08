@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 
 import { endSession, safeRedirectPath, startSession } from "@/lib/auth/session";
+import { clientIPHeader } from "@/lib/client-ip";
 
 export interface AuthFormState {
   error?: string;
@@ -96,7 +97,7 @@ async function authenticate(
     `${process.env.API_URL ?? "http://localhost:8080"}/api/v1/auth/${endpoint}`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...(await clientIPHeader()) },
       body: JSON.stringify(body),
       cache: "no-store",
     },

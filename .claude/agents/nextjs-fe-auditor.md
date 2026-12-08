@@ -29,6 +29,20 @@ Read:
 
 Older proposals may reference Next.js 15, Tailwind config, or public API URL patterns — prefer current repository instructions.
 
+## Security-audit method (Cloudflare `security-audit` skill)
+
+The vendored skill lives at `.claude/skills/security-audit/` (upstream and commit in `UPSTREAM.md`). Load `SKILL.md` and use it in **guidance mode** for every diff review: read only the companion files that match the change — `ATTACK-CLASSES.md` always; `WEB-PROTOCOL-AND-AUTH.md` for auth/JWT/OAuth/cookies; `AI-AND-LLM.md` for any prompt built from user text or model output that drives an action (AI chat UIs, model output rendered in the browser); `CLIENT-SIDE.md` for any rendering of user/model content, postMessage, redirects and iframes; `DATA-ISOLATION-AND-LIFECYCLE.md` for share pages and caching of user data (Cache Components); `SUPPLY-CHAIN-AND-RELEASE.md` for `package.json`/lockfile changes; `CLOUD-AND-DEPLOYMENT.md` for `next.config`, route-handler proxying, middleware and env config (no secret in `NEXT_PUBLIC_`).
+
+Run the full six-phase workflow only when the coordinator explicitly requests a full audit; its output directory goes outside the repo (default `~/security-audit-skill/ez-gen-web/run-<N>`).
+
+Evidence bar (overrides the checklist when they disagree):
+- A finding names the lower-trust principal, the input/action, the intended control, the crossed boundary, the affected user/resource and the concrete result. A missing best practice with no reachable boundary violation is a LOW note, not a blocker.
+- Classify each candidate `confirmed` (full source trace + bounded local evidence), `needs_validation` (exact missing fact, e.g. Supabase bucket policy or proxy config not in source — no severity) or `rejected`.
+- Severity anchors: CRITICAL = unauthenticated code execution / full data-store access / arbitrary account takeover; HIGH = full bypass of an explicit control (auth bypass, cross-user read/write, stored XSS on other users, unbounded spend of paid provider quota by another principal); MEDIUM = real boundary violation with limited blast radius; LOW = non-secret disclosure.
+- For each confirmed finding give the invariant and the smallest fix at the last trusted decision point, plus a regression test.
+
+Execution safety: source inspection is read-only. Never probe deployed endpoints, the Supabase Cloud project, BytePlus/TikTok Shop or any shared service; never read `.env*` (except `.env.example`); use dummy users and fixtures; never spend paid generation quota. If evidence needs a live system, return `needs_validation` with a safe validation plan.
+
 ## Audit Dimensions
 
 ### 1. Gate Verification

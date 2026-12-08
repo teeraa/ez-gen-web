@@ -1,5 +1,5 @@
-// Client for the Marketplace menu (/api/v1/marketplace). Manual phase: nothing here talks to
-// TikTok Shop, Shopee or Lazada; posts and sales are logged by the user.
+// Client for the Marketplace menu (/api/v1/marketplace). Posts and sales are logged by the user;
+// the only platform call is sending a promo clip to the creator's TikTok inbox (tiktok* below).
 
 import { parseEnvelope, type ParsedResponse } from "./api-envelope.ts";
 import type { CharacterVoice, CharacterVoiceInput } from "./voice-api";
@@ -138,6 +138,19 @@ export interface Sales { days: number; from: string; to: string; total: SalesTot
 
 export interface Page<T> { items: T[]; total: number; page: number; limit: number }
 
+/** The user's TikTok connection (TikTok for Developers: Login Kit + Content Posting API). */
+export interface TikTokAccount { configured: boolean; connected: boolean; displayName?: string; avatarUrl?: string; scopes: string[]; canDraft: boolean; canDirect: boolean; needsReconnect: boolean }
+export type TikTokPrivacy = "PUBLIC_TO_EVERYONE" | "MUTUAL_FOLLOW_FRIENDS" | "FOLLOWER_OF_CREATOR" | "SELF_ONLY";
+export const TIKTOK_PRIVACY_LABEL: Record<TikTokPrivacy, string> = { PUBLIC_TO_EVERYONE: "ทุกคน", MUTUAL_FOLLOW_FRIENDS: "เพื่อนที่ติดตามกัน", FOLLOWER_OF_CREATOR: "ผู้ติดตาม", SELF_ONLY: "เฉพาะฉัน" };
+/** creator_info, fetched fresh whenever the Post to TikTok form opens. */
+export interface TikTokCreator { nickname: string; username: string; avatarUrl: string; privacyLevelOptions: TikTokPrivacy[]; commentDisabled: boolean; duetDisabled: boolean; stitchDisabled: boolean; maxVideoSeconds: number }
+export interface TikTokDirectBody { mode: "direct"; title: string; privacyLevel: TikTokPrivacy; allowComment: boolean; allowDuet: boolean; allowStitch: boolean; brandOrganic: boolean; brandContent: boolean }
+/** sending: on its way · inbox: waiting in the TikTok app inbox · posted · failed. */
+export type TikTokPostState = "sending" | "inbox" | "posted" | "failed";
+export interface TikTokPost { id: string; contentId: string; mode: "inbox" | "direct"; status: string; state: TikTokPostState; failReason?: string; createdAt: string; updatedAt: string }
+/** Where to come back to after TikTok's authorization page (sessionStorage key). */
+export const TIKTOK_RETURN_KEY = "storyflow-tiktok-return";
+
 export class MarketplaceApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); }
 }
@@ -226,6 +239,16 @@ export const marketplaceApi = {
   sales: (productId: string, days: number, signal?: AbortSignal) => call<Sales>(`marketplace/products/${id(productId)}/sales?days=${days}`, { signal }),
   saveSales: (productId: string, rows: SaleInput[]) => call<void>(`marketplace/products/${id(productId)}/sales`, json("POST", { rows })),
   removeSale: (saleId: string) => call<void>(`marketplace/sales/${id(saleId)}`, { method: "DELETE" }),
+
+  tiktokAccount: (signal?: AbortSignal) => call<TikTokAccount>("marketplace/tiktok/account", { signal }),
+  tiktokConnect: () => call<{ url: string }>("marketplace/tiktok/connect", { method: "POST" }),
+  tiktokCallback: (code: string, state: string) => call<TikTokAccount>("marketplace/tiktok/callback", json("POST", { code, state })),
+  tiktokDisconnect: () => call<void>("marketplace/tiktok/account", { method: "DELETE" }),
+  tiktokSend: (contentId: string) => call<TikTokPost>(`marketplace/contents/${id(contentId)}/tiktok`, { method: "POST" }),
+  tiktokCreator: (signal?: AbortSignal) => call<TikTokCreator>("marketplace/tiktok/creator", { signal }),
+  tiktokPostDirect: (contentId: string, body: TikTokDirectBody) => call<TikTokPost>(`marketplace/contents/${id(contentId)}/tiktok`, json("POST", body)),
+  tiktokPosts: (contentId: string, signal?: AbortSignal) => call<TikTokPost[]>(`marketplace/contents/${id(contentId)}/tiktok`, { signal }),
+  tiktokPost: (postId: string, signal?: AbortSignal) => call<TikTokPost>(`marketplace/tiktok/posts/${id(postId)}`, { signal }),
 
   uploadImage: async (file: File) => {
     const form = new FormData();
