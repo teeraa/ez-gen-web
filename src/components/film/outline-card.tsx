@@ -1,12 +1,14 @@
 "use client";
 // The assistant's story outline as a card: title and logline, then who, where, how it looks,
 // the scenes in order with their seconds, and the images to remember.
-import { Clapperboard, Image as ImageIcon, MapPin, Palette, Users } from "lucide-react";
+import { Clapperboard, Compass, Image as ImageIcon, MapPin, Palette, Users } from "lucide-react";
 import type { FilmOutlineCard } from "@/lib/film-api";
 import f from "./film.module.css";
 
 export function OutlineCard({ card }: { card: FilmOutlineCard }) {
   const total = card.scenes.reduce((n, s) => n + (s.seconds || 0), 0);
+  const engine = ([["ต้องการ", card.want], ["อุปสรรค", card.obstacle], ["เดิมพัน", card.stakes], ["จุดหักมุม", card.turn], ["ตอนจบ", card.ending]] as const).filter(([, v]) => !!v);
+  const setups = card.setups?.filter(s => s.plant || s.payoff) ?? [];
   return (
     <article className={f.outline} aria-label={`โครงเรื่อง ${card.title}`}>
       <header>
@@ -14,6 +16,13 @@ export function OutlineCard({ card }: { card: FilmOutlineCard }) {
         {card.title && <h4>{card.title}</h4>}
         {card.logline && <p>{card.logline}</p>}
       </header>
+
+      {engine.length > 0 && (
+        <section className={f.outlineFacts}>
+          <h5><Compass size={13} aria-hidden /> แกนเรื่อง</h5>
+          {engine.map(([k, v]) => <p key={k}><span><b>{k}</b> {v}</span></p>)}
+        </section>
+      )}
 
       {card.characters.length > 0 && (
         <section>
@@ -42,6 +51,14 @@ export function OutlineCard({ card }: { card: FilmOutlineCard }) {
               </li>
             ))}
           </ol>
+        </section>
+      )}
+
+      {(card.openingImage || card.closingImage || setups.length > 0) && (
+        <section className={f.outlineFacts}>
+          {card.openingImage && <p><span><b>ภาพเปิด</b> {card.openingImage}</span></p>}
+          {card.closingImage && <p><span><b>ภาพปิด</b> {card.closingImage}</span></p>}
+          {setups.map((s, k) => <p key={k}><span><b>ปูไว้ → เก็บ</b> {s.plant} → {s.payoff}</span></p>)}
         </section>
       )}
 

@@ -27,7 +27,7 @@ import { DialoguePreview, type PlacedLine } from "./dialogue-preview";
 import { characterVoiceLabel } from "@/lib/voice-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
 import {
-  FilmError, KIND_LABEL, STYLE_LABEL, clock, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
+  FilmError, KIND_LABEL, STYLE_LABEL, clock, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
 import f from "./film.module.css";
@@ -458,7 +458,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     note(`เริ่มสร้างภาพ ${missingImages.length} รายการ`);
   });
-  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && voiceless(toDraft(s)).length === 0);
+  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && voiceless(toDraft(s)).length === 0 && !dialogueProblem(s));
   const bulkVideoCost = readyShots.reduce((n, s) => n + shotCost(newKind, s), 0);
   const videoAll = () => run("bulk-videos", async () => {
     const what = newKind === "draft" ? "draft 480p" : "วิดีโอ";
@@ -561,7 +561,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
           {planning && (
             <div className={f.aiMsg} role="status">
               <span className={f.avatar} aria-hidden="true"><Sparkles size={14} /></span>
-              <div className={f.typing}><LoaderCircle size={14} className={f.spin} /> {ep.plan?.target ? `กำลังแก้ ${ep.plan.target}…` : ep.shots.length ? "กำลังแก้ตามตำแหน่งที่ระบุ…" : "กำลังวางเรื่อง ตัวละคร และช็อต…"}</div>
+              <div className={f.typing}><LoaderCircle size={14} className={f.spin} /> {ep.plan?.phase ? ep.plan.phase : ep.plan?.target ? `กำลังแก้ ${ep.plan.target}…` : ep.shots.length ? "กำลังแก้ตามตำแหน่งที่ระบุ…" : "กำลังวางเรื่อง ตัวละคร และช็อต…"}</div>
             </div>
           )}
         </div>
@@ -755,7 +755,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             const lockedByVideo = active(v?.status);
             const speakers = ep.elements.filter((e) => s.characterIds.includes(e.id));
             const outOfRange = !!modelInfo && (s.seconds < modelInfo.minSeconds || s.seconds > modelInfo.maxSeconds);
-            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
+            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : dialogueProblem(s) ? dialogueProblem(s) : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
             // A scene is a run of shots joined by "angle" or "continue"; a cut starts the next scene.
             const scenes: number[][] = [];
             shots.forEach((sh, k) => { if (k === 0 || sh.transition === "cut") scenes.push([k]); else scenes[scenes.length - 1].push(k); });
@@ -999,6 +999,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
 
                     <section className={x.block} hidden={inspTab !== "cast"}>
                       <h4>บทพูด {s.dialogue.length > 0 && <small>{s.dialogue.length}/6</small>}</h4>
+                      {s.dialogue.length > 0 && (() => {
+                        // Spoken length against what the shot's seconds can hold (the model rushes and slurs past it).
+                        const n = dialogueChars(s.dialogue), max = dialogueBudget(s.seconds), problem = dialogueProblem(s);
+                        return <p className={x.hint} role={problem ? "alert" : undefined} style={problem ? { color: "var(--danger, #c0392b)" } : undefined}>
+                          ความยาวบท {n}/{max} ตัวอักษร (ช็อต {s.seconds} วิ){problem ? ` · ${problem}` : " · พอดีกับช็อต"}
+                        </p>;
+                      })()}
                       {s.dialogue.map((l, k) => (
                         <div key={k} className={x.line}>
                           <div className={x.lineHead}>

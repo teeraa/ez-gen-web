@@ -117,12 +117,35 @@ export interface FilmOutlineCard {
   characters: { name: string; look: string }[];
   scenes: { title: string; seconds: number; beat: string }[];
   keyImages: string[];
+  /** Story engine: what drives the film and what the ending pays off (newer outlines only). */
+  want?: string; obstacle?: string; stakes?: string; turn?: string; ending?: string;
+  openingImage?: string; closingImage?: string;
+  setups?: { plant: string; payoff: string }[];
 }
-export interface FilmPlan { status: "queued" | "processing" | "failed"; shotId: string; target: string; failureMessage: string | null }
+export interface FilmPlan { status: "queued" | "processing" | "failed"; shotId: string; target: string; failureMessage: string | null; /** The director's current stage while it plans a whole episode. */ phase?: string }
 /** What a chat edit is about: one shot, or that shot's whole scene. */
 export type PlanScope = "shot" | "scene";
 
 /** Scenes as shot indexes: a scene starts at the first shot and at every cut. */
+/** Spoken characters of dialogue lines: letters, marks and digits (spaces and punctuation are not spoken).
+ * Must count like filmDialogueChars in ez-gen-api (film_dialogue.go). */
+export function dialogueChars(lines: { line: string }[]): number {
+  return lines.reduce((n, l) => n + (l.line.match(/[\p{L}\p{M}\p{N}]/gu)?.length ?? 0), 0);
+}
+
+/** How many spoken characters a shot can hold: the model speaks about 8 Thai characters a second
+ * after the first second; more makes it rush and slur (film_dialogue.go, filmDialogueBudget). */
+export function dialogueBudget(seconds: number): number {
+  return Math.max(1, seconds - 1) * 8;
+}
+
+/** Why a shot's dialogue cannot be made into a clip, or "" when it can. */
+export function dialogueProblem(sh: { seconds: number; transition: string; dialogue: { line: string }[] }): string {
+  if (sh.dialogue.length === 0) return "";
+  const n = dialogueChars(sh.dialogue), max = dialogueBudget(sh.seconds);
+  return n > max ? `บทพูดยาว ${n}/${max} ตัวอักษร เกินที่ช็อต ${sh.seconds} วิพูดได้ ย่อบท แบ่งช็อต หรือเพิ่มความยาวช็อต` : "";
+}
+
 export function sceneGroups(shots: { transition: string }[]): number[][] {
   const out: number[][] = [];
   shots.forEach((s, k) => { if (k === 0 || s.transition === "cut") out.push([k]); else out[out.length - 1].push(k); });
