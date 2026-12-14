@@ -888,23 +888,6 @@
   height: 38px;
   font-size: 13px;
 }
-.facelessToggle {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 9px;
-  border: 0;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.55);
-  color: #fff;
-  font-size: 11px;
-}
-.facelessToggle[aria-pressed="true"] {
-  background: light-dark(#0066cc, #2f7cf0);
-}
 .act[aria-pressed="true"] {
   border-color: var(--f-primary);
   background: var(--f-tint);

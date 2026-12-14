@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
-  AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Eye, Film, HelpCircle, Link2, LoaderCircle, MapPin,
+  AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Film, HelpCircle, Link2, LoaderCircle, MapPin,
   FileText, MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
 } from "lucide-react";
 import { ShotArt } from "@/components/director/shot-art";
@@ -122,7 +122,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const [length, setLength] = useState(0);
   // The typed length a chip was clicked over: that chip wins until the typed length changes.
   const [lengthFor, setLengthFor] = useState<number | null>(null);
-  const [faceless, setFaceless] = useState<string[]>([]);
   const tabChosen = useRef(false);
   const threadRef = useRef<HTMLDivElement>(null);
 
@@ -687,12 +686,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           return (
                             <article key={el.id} className={x.elCard}>
                               <div className={x.elArt} data-kind={kind}>
-                                <ShotArt url={faceless.includes(el.id) && el.syntheticUrl ? el.syntheticUrl : el.imageUrl} label={el.name} onError={() => setReload((n) => n + 1)} />
-                                {el.syntheticUrl && (
-                                  <button type="button" className={x.facelessToggle} aria-pressed={faceless.includes(el.id)} onClick={() => setFaceless((v) => (v.includes(el.id) ? v.filter((k) => k !== el.id) : [...v, el.id]))}>
-                                    <Eye size={12} /> {faceless.includes(el.id) ? "ภาพจริง" : "ภาพซ่อนหน้า"}
-                                  </button>
-                                )}
+                                <ShotArt url={el.imageUrl} label={el.name} onError={() => setReload((n) => n + 1)} />
                                 <span className={x.elBadge} data-tone={el.prepared ? "ok" : el.imageStatus === "failed" ? "error" : isBusy ? "work" : "idle"}>
                                   {isBusy ? <><LoaderCircle size={12} className={f.spin} /> กำลังสร้าง</> : el.prepared ? <><Check size={12} /> พร้อมใช้</> : el.imageStatus === "failed" ? "ไม่สำเร็จ" : needsPrepare ? "ต้องเตรียมภาพ" : "ยังไม่มีภาพ"}
                                 </span>
@@ -726,7 +720,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                   </section>
                 );
               })}
-              {ep.filmed && <p className={x.hint}>โหมดสมจริง: ระบบสร้างภาพตัวละครจริง แล้วสร้างภาพซ่อนหน้าไว้ส่งให้โมเดลวิดีโอ เพราะผู้ให้บริการไม่รับภาพอ้างอิงที่มีหน้าคนจริง หน้าในวิดีโอจะสร้างจากคำบรรยายตัวละคร</p>}
+              {ep.filmed && <p className={x.hint}>โหมดสมจริง: ตัวละครที่เป็นคนต้องกดเตรียมภาพสมจริงก่อนสร้างวิดีโอ ระบบจะคุมหน้าในวิดีโอให้ใกล้เคียงภาพตัวละครในทุกช็อต</p>}
               <NextStep ep={ep} step="elements" onStep={setTab} />
             </div>
           )}
