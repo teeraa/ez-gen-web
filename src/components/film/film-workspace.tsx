@@ -45,6 +45,12 @@ const active = (s: string | undefined) => s === "queued" || s === "processing";
 const MOTION_EDIT = /ฟัน|ท่า(?:ทาง|ต่อสู้)?|ต่อสู้|ปะทะ|กระทบ|ชก|ต่อย|เตะ|ถีบ|วิ่ง|กระโดด|เคลื่อนไหว|ขยับ|หลบ|ป้องกัน|บล็อก|โจมตี|แทง|ฟาด|ล้ม|strike|swing|slash|hit|punch|kick|fight|block|clash|dodge|jump|run|move/i;
 const blankShot = (first: boolean): ShotDraft => ({ seconds: 5, transition: first ? "cut" : "cut", characterIds: [], locationId: "", propIds: [], action: "", camera: "", blocking: "", dialogue: [], audio: "" });
 
+const MAX_CHARACTERS = 10;
+// Reference images a video model takes per clip (a shot's characters, location and props):
+// Seedance 2.5 takes 30, 2.5 flash 10, the 2.0 series 9.
+const modelRefLimit = (modelId: string) => (modelId.includes("2-5-flash") ? 10 : modelId.includes("2-5") ? 30 : 9);
+const refCount = (s: Pick<ShotDraft, "characterIds" | "propIds" | "locationId">) => s.characterIds.length + s.propIds.length + (s.locationId ? 1 : 0);
+
 export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episodeId: string }) {
   const [ep, setEp] = useState<FilmEpisode | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
@@ -516,7 +522,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     note(`เริ่มสร้างภาพ ${missingImages.length} รายการ`);
   });
-  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && voiceless(toDraft(s)).length === 0 && !dialogueProblem(s));
+  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && voiceless(toDraft(s)).length === 0 && !dialogueProblem(s) && refCount(s) <= modelRefLimit(videoModel));
   const bulkVideoCost = readyShots.reduce((n, s) => n + shotCost(newKind, s), 0);
   const videoAll = () => run("bulk-videos", async () => {
     const what = newKind === "draft" ? "draft 480p" : "วิดีโอ";
@@ -826,7 +832,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             const lockedByVideo = active(v?.status);
             const speakers = ep.elements.filter((e) => s.characterIds.includes(e.id));
             const outOfRange = !!modelInfo && (s.seconds < modelInfo.minSeconds || s.seconds > modelInfo.maxSeconds);
-            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : dialogueProblem(s) ? dialogueProblem(s) : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
+            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : dialogueProblem(s) ? dialogueProblem(s) : refCount(s) > modelRefLimit(videoModel) ? `ภาพอ้างอิงเกิน ${modelRefLimit(videoModel)} ภาพของโมเดลนี้` : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
             // A scene is a run of shots joined by "angle" or "continue"; a cut starts the next scene.
             const scenes: number[][] = [];
             shots.forEach((sh, k) => { if (k === 0 || sh.transition === "cut") scenes.push([k]); else scenes[scenes.length - 1].push(k); });
@@ -1018,13 +1024,18 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                   </div>
                   <div className={x.fields} data-tabbed role="tabpanel" aria-label={`ข้อมูล ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
                     <section className={x.block} hidden={inspTab !== "cast"}>
-                      <h4>ตัวละครในช็อต</h4>
+                      <h4>ตัวละครในช็อต <small>{s.characterIds.length}/{MAX_CHARACTERS}</small></h4>
+                      {refCount(s) > modelRefLimit(videoModel) && (
+                        <p className={x.hint} role="alert" style={{ color: "var(--danger, #c0392b)" }}>
+                          ช็อตนี้ใช้ภาพอ้างอิง {refCount(s)} ภาพ (ตัวละคร สถานที่และของ) แต่{modelInfo?.label ?? "โมเดลที่เลือก"}รับได้ {modelRefLimit(videoModel)} ภาพ · เลือก Seedance 2.5 หรือลดองค์ประกอบ
+                        </p>
+                      )}
                       <div className={x.refRow}>
                         <span className={x.refLabel}><Users size={13} aria-hidden /> ตัวละคร</span>
                         <div className={x.refChips}>
                           {byKind("character").map((e) => {
                             const on = s.characterIds.includes(e.id);
-                            return <button key={e.id} type="button" className={x.chip} aria-pressed={on} disabled={lockedByVideo || (!on && s.characterIds.length >= 4)} onClick={() => edit(i, { characterIds: on ? s.characterIds.filter((c) => c !== e.id) : [...s.characterIds, e.id], dialogue: on ? s.dialogue.filter((l) => l.speakerId !== e.id) : s.dialogue })}>{on && <Check size={12} aria-hidden />}{e.name}</button>;
+                            return <button key={e.id} type="button" className={x.chip} aria-pressed={on} disabled={lockedByVideo || (!on && s.characterIds.length >= MAX_CHARACTERS)} onClick={() => edit(i, { characterIds: on ? s.characterIds.filter((c) => c !== e.id) : [...s.characterIds, e.id], dialogue: on ? s.dialogue.filter((l) => l.speakerId !== e.id) : s.dialogue })}>{on && <Check size={12} aria-hidden />}{e.name}</button>;
                           })}
                           {byKind("character").length === 0 && <button type="button" className={x.link} onClick={() => setTab("elements")}>เพิ่มตัวละครก่อน</button>}
                         </div>
