@@ -30,6 +30,7 @@ import {
   FilmError, KIND_LABEL, STYLE_LABEL, clock, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
+import { DIRECTIONS_LANG_KEY, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
 import f from "./film.module.css";
 import x from "./film-work.module.css";
 
@@ -56,6 +57,15 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const [subtitles, setSubtitles] = useState(false);
   const [editor, setEditor] = useState<ElementEditorTarget | null>(null);
   const [log, setLog] = useState<string[]>([]);
+  // Activity notes stay one line in the chat: the latest, with the earlier ones folded under it.
+  const [logOpen, setLogOpen] = useState(false);
+  // Shot directions are stored and sent to the video model in English; "th" shows them in Thai.
+  const [lang, setLang] = useState<DirectionsLang>("th");
+  // English direction -> its Thai rendering (or the Thai the user typed for it).
+  const [thai, setThai] = useState<Record<string, string>>({});
+  const [translating, setTranslating] = useState(false);
+  const [translateFailed, setTranslateFailed] = useState(false);
+  const asked = useRef(new Set<string>());
   const [model, setModel] = useState("");
   const [prompt, setPrompt] = useState("");
   // ↑/↓ in the chat box walks the messages sent before; null = editing a fresh message (kept in draft).
@@ -153,7 +163,41 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     return () => clearTimeout(t);
   }, [working, reload]);
 
-  const note = (text: string) => setLog((l) => [...l.slice(-30), text]);
+  const note = (text: string) => setLog((l) => (l[l.length - 1] === text ? l : [...l.slice(-19), text]));
+  // A new reply in the thread replaces the notes that led to it.
+  useEffect(() => {
+    setLog([]);
+    setLogOpen(false);
+  }, [messageCount]);
+  useEffect(() => {
+    try { if (localStorage.getItem(DIRECTIONS_LANG_KEY) === "en") setLang("en"); } catch { /* storage unavailable */ }
+  }, []);
+  const chooseLang = (l: DirectionsLang) => {
+    setLang(l);
+    try { localStorage.setItem(DIRECTIONS_LANG_KEY, l); } catch { /* storage unavailable */ }
+  };
+  // Thai view: translate the saved shots' English directions that have no Thai yet.
+  const savedShots = ep?.shots;
+  useEffect(() => {
+    if (lang !== "th" || !ep?.projectId || !savedShots?.length) return;
+    const todo = directionTexts(savedShots.map(toDraft)).filter((t) => !needsEnglish(t) && !asked.current.has(t)).slice(0, 400);
+    if (todo.length === 0) return;
+    todo.forEach((t) => asked.current.add(t));
+    let live = true;
+    setTranslating(true);
+    filmApi.translate(ep.projectId, "th", todo)
+      .then((r) => {
+        setTranslateFailed(false);
+        setThai((m) => {
+          const next = { ...m };
+          todo.forEach((t, k) => { if (r.texts[k] && next[t] === undefined) next[t] = r.texts[k]; });
+          return next;
+        });
+      })
+      .catch(() => { todo.forEach((t) => asked.current.delete(t)); if (live) setTranslateFailed(true); })
+      .finally(() => { if (live) setTranslating(false); });
+    return () => { live = false; };
+  }, [lang, ep?.projectId, savedShots]);
   const run = async (key: string, fn: () => Promise<void>) => {
     if (busy.includes(key)) return;
     setBusy((b) => [...b, key]);
@@ -217,6 +261,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const voiceless = (d: ShotDraft) => ep.elements.filter((e) => e.kind === "character" && !e.voice && d.characterIds.includes(e.id));
 
   const edit = (i: number, patch: Partial<ShotDraft>) => setDrafts(shots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  // A direction as the user reads it: Thai when the Thai view is on and a rendering exists.
+  const shown = (v: string | undefined) => (v && lang === "th" && !needsEnglish(v) ? thai[v.trim()] ?? v : v ?? "");
   const move = (i: number, d: -1 | 1) => {
     const next = [...shots];
     [next[i], next[i + d]] = [next[i + d], next[i]];
@@ -278,7 +324,20 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     setSaving(true);
     try {
-      const next = await filmApi.saveShots(ep.projectId, ep.revision, shots);
+      // The video model gets English: Thai the user typed is translated before the shots are saved.
+      const thaiTexts = directionTexts(shots).filter(needsEnglish);
+      let toSave = shots;
+      if (thaiTexts.length > 0) {
+        const r = await filmApi.translate(ep.projectId, "en", thaiTexts);
+        const en = new Map(thaiTexts.map((t, k) => [t, (r.texts[k] || t).trim()]));
+        toSave = shots.map((s) => mapDirections(s, (v) => en.get(v.trim()) ?? v));
+        setThai((m) => {
+          const next = { ...m };
+          en.forEach((e, t) => { next[e] = t; asked.current.add(e); });
+          return next;
+        });
+      }
+      const next = await filmApi.saveShots(ep.projectId, ep.revision, toSave);
       setEp(next);
       setDrafts(null);
       note(`บันทึกช็อตแล้ว ${next.shots.length} ช็อต · ${clock(next.totalSeconds)}`);
@@ -554,9 +613,27 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               </div>
             );
           })()}
-          {log.map((l, i) => (
-            <div key={`log-${i}`} className={f.aiMsg}><span className={f.avatar} aria-hidden="true"><Check size={14} /></span><div className={f.aiBody}><p className={f.muted}>{l}</p></div></div>
-          ))}
+          {log.length > 0 && (
+            <div className={f.aiMsg} role="status">
+              <span className={f.avatar} aria-hidden="true"><Check size={14} /></span>
+              <div className={`${f.aiBody} ${f.logGroup}`}>
+                {logOpen && log.length > 1 && (
+                  <ul className={f.logList}>
+                    {log.slice(0, -1).map((l, i) => <li key={`log-${i}`}>{l}</li>)}
+                  </ul>
+                )}
+                <p className={f.muted}>{log[log.length - 1]}</p>
+                <div className={f.logActions}>
+                  {log.length > 1 && (
+                    <button type="button" className={f.logMore} aria-expanded={logOpen} onClick={() => setLogOpen((o) => !o)}>
+                      {logOpen ? "ซ่อนรายการก่อนหน้า" : `ดูอีก ${log.length - 1} รายการ`}
+                    </button>
+                  )}
+                  <button type="button" className={f.logMore} onClick={() => { setLog([]); setLogOpen(false); }}>ล้าง</button>
+                </div>
+              </div>
+            </div>
+          )}
           {planning && (
             <div className={f.aiMsg} role="status">
               <span className={f.avatar} aria-hidden="true"><Sparkles size={14} /></span>
@@ -927,6 +1004,18 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <button key={id} type="button" role="tab" aria-selected={inspTab === id} onClick={() => setInspTab(id)}>{label}</button>
                     ))}
                   </div>
+                  <div className={x.langRow}>
+                    <div className={x.langSwitch} role="radiogroup" aria-label="ภาษาของรายละเอียดช็อต">
+                      {([["th", "ไทย"], ["en", "EN"]] as const).map(([l, label]) => (
+                        <button key={l} type="button" role="radio" aria-checked={lang === l} onClick={() => chooseLang(l)}>{label}</button>
+                      ))}
+                    </div>
+                    <small>
+                      {lang === "th"
+                        ? translating ? <><LoaderCircle size={11} className={f.spin} aria-hidden /> กำลังแปลเป็นไทย…</> : translateFailed ? "แปลไม่สำเร็จ แสดงต้นฉบับภาษาอังกฤษ" : "แสดงเป็นไทย · ระบบส่งภาษาอังกฤษให้โมเดลเสมอ แก้เป็นไทยได้ จะแปลเป็นอังกฤษตอนบันทึก"
+                        : "ข้อความที่ส่งให้โมเดลจริง (ภาษาอังกฤษ)"}
+                    </small>
+                  </div>
                   <div className={x.fields} data-tabbed role="tabpanel" aria-label={`ข้อมูล ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
                     <section className={x.block} hidden={inspTab !== "cast"}>
                       <h4>ตัวละครในช็อต</h4>
@@ -945,13 +1034,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     <section className={x.block} hidden={inspTab !== "shot"}>
                       <h4>เกิดอะไรขึ้น</h4>
                       <label className={x.field}><span>การกระทำ / ลำดับการเคลื่อนไหว</span>
-                        <textarea maxLength={2000} disabled={lockedByVideo} value={s.action} placeholder="เช่น ทหารหนุ่มวิ่งขึ้นบันไดไม้ หยุดตรงหน้าขุนอินทร์ ก้มหัวรายงาน ขุนอินทร์ค่อย ๆ หันมา" onChange={(e) => edit(i, { action: e.target.value })} />
+                        <textarea maxLength={2000} disabled={lockedByVideo} value={shown(s.action)} placeholder="เช่น ทหารหนุ่มวิ่งขึ้นบันไดไม้ หยุดตรงหน้าขุนอินทร์ ก้มหัวรายงาน ขุนอินทร์ค่อย ๆ หันมา" onChange={(e) => edit(i, { action: e.target.value })} />
                       </label>
                       <label className={x.field}><span>กล้อง</span>
-                        <textarea maxLength={300} disabled={lockedByVideo} value={s.camera} placeholder="เช่น tracking ตามขึ้นบันได แล้วหยุดเป็น over-the-shoulder" onChange={(e) => edit(i, { camera: e.target.value })} />
+                        <textarea maxLength={300} disabled={lockedByVideo} value={shown(s.camera)} placeholder="เช่น tracking ตามขึ้นบันได แล้วหยุดเป็น over-the-shoulder" onChange={(e) => edit(i, { camera: e.target.value })} />
                       </label>
                       <label className={x.field}><span>ตำแหน่งและท่าทาง (blocking) · ใช้ต่อทุกช็อตในฉาก กันซ้ายขวาสลับ นั่ง/ยืนไม่ต่อเนื่อง</span>
-                        <textarea maxLength={600} disabled={lockedByVideo} value={s.blocking ?? ""} placeholder="เช่น @มิว: screen-left, seated at her desk, facing right; @บอส: screen-right, standing, facing left" onChange={(e) => edit(i, { blocking: e.target.value })} />
+                        <textarea maxLength={600} disabled={lockedByVideo} value={shown(s.blocking)} placeholder="เช่น @มิว: screen-left, seated at her desk, facing right; @บอส: screen-right, standing, facing left" onChange={(e) => edit(i, { blocking: e.target.value })} />
                       </label>
                       {(s.cuts?.length ?? 0) > 0 && (
                         <div className={x.field}><span>ช็อตย่อยในคลิปนี้ ({s.cuts!.length}) · โมเดลตัดภาพระหว่างช็อตย่อยเองในคลิปเดียว</span>
@@ -959,10 +1048,10 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                             <div key={k} className={x.cutRow}>
                               <b aria-hidden title={`ประมาณ ${clock(Math.floor((k * s.seconds) / s.cuts!.length))}–${clock(Math.ceil(((k + 1) * s.seconds) / s.cuts!.length))} ในคลิป`}>{k + 1}</b>
                               <label><small>กล้อง</small>
-                                <textarea maxLength={200} rows={1} disabled={lockedByVideo} value={c.camera} aria-label={`กล้องช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, camera: e.target.value } : o) })} />
+                                <textarea maxLength={200} rows={1} disabled={lockedByVideo} value={shown(c.camera)} aria-label={`กล้องช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, camera: e.target.value } : o) })} />
                               </label>
                               <label><small>สิ่งที่เกิดขึ้น</small>
-                                <textarea maxLength={500} rows={1} disabled={lockedByVideo} value={c.action} aria-label={`การกระทำช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, action: e.target.value } : o) })} />
+                                <textarea maxLength={500} rows={1} disabled={lockedByVideo} value={shown(c.action)} aria-label={`การกระทำช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, action: e.target.value } : o) })} />
                               </label>
                             </div>
                           ))}
@@ -1010,7 +1099,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                               <option value="">อารมณ์ตามตัวละคร</option>
                               {LINE_EMOTIONS.map((em) => <option key={em} value={em}>{em}</option>)}
                             </select>
-                            <input aria-label="น้ำเสียง" maxLength={120} disabled={lockedByVideo} value={l.delivery} placeholder="น้ำเสียง เช่น หอบ ตื่นตระหนก" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, delivery: e.target.value } : o)) })} />
+                            <input aria-label="น้ำเสียง" maxLength={120} disabled={lockedByVideo} value={shown(l.delivery)} placeholder="น้ำเสียง เช่น หอบ ตื่นตระหนก" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, delivery: e.target.value } : o)) })} />
                             <button type="button" className={x.icon} aria-label="ลบบทพูด" disabled={lockedByVideo} onClick={() => edit(i, { dialogue: s.dialogue.filter((_, m) => m !== k) })}><X size={14} /></button>
                           </div>
                           <textarea aria-label="บทพูด" maxLength={300} disabled={lockedByVideo} value={l.line} placeholder="ท่านขุน! ข้าศึกมากันเต็มทุ่งแล้ว!" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, line: e.target.value } : o)) })} />
@@ -1025,7 +1114,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <h4>เสียงประกอบ</h4>
                       {s.dialogue.length > 0 && <p className={x.hint}>ช็อตที่มีบทพูดสร้างวิดีโอแบบไม่มีเสียงจากโมเดล เพื่อไม่ให้เสียงพูดซ้อนกับเสียงพากย์ของตัวละคร จึงจะไม่มีเสียงประกอบนี้ในคลิป</p>}
                       <label className={x.field}>
-                        <textarea aria-label="เสียงประกอบ" maxLength={600} disabled={lockedByVideo} value={s.audio} placeholder="เช่น เสียงฝีเท้าบนไม้ เสียงหอบ กลองศึกไกล ๆ" onChange={(e) => edit(i, { audio: e.target.value })} />
+                        <textarea aria-label="เสียงประกอบ" maxLength={600} disabled={lockedByVideo} value={shown(s.audio)} placeholder="เช่น เสียงฝีเท้าบนไม้ เสียงหอบ กลองศึกไกล ๆ" onChange={(e) => edit(i, { audio: e.target.value })} />
                       </label>
                     </section>
 
@@ -1176,7 +1265,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       return {
                         key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue",
                         state: stateOf(sh), label: `ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1} · ${sh.seconds} วินาที · ${STATE_LABEL[stateOf(sh)]}`, thumb: thumbOf(sh),
-                        audio: sh.audio, silent: sh.dialogue.length > 0,
+                        audio: shown(sh.audio), silent: sh.dialogue.length > 0,
                         cuts: sh.cuts?.length ?? 0, targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
                       };
                     })}

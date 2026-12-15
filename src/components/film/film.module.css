@@ -1379,3 +1379,34 @@
   border-radius: 999px;
   background: var(--f-muted);
 }
+
+/* Activity notes (image, video, edit started…): one line, earlier ones folded. */
+.logGroup {
+  display: grid;
+  gap: 4px;
+}
+.logList {
+  margin: 0;
+  padding: 0 0 0 16px;
+  display: grid;
+  gap: 2px;
+  color: var(--f-muted);
+  font-size: 12.5px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.logActions {
+  display: flex;
+  gap: 12px;
+}
+.logMore {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--f-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.logMore:hover {
+  text-decoration: underline;
+}
