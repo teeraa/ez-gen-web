@@ -260,8 +260,8 @@ export const filmApi = {
     request<FilmEpisode>(`film/episodes/${id(projectId)}/music`, json("PATCH", body)).then(normalize),
   /** Replaces the episode's chosen film skills (at most FILM_SKILLS_MAX; [] clears them). */
   /** Shot directions in Thai for display (to "th"), or Thai edits in English before saving (to "en"). Free. */
-  translate: (projectId: string, to: "th" | "en", texts: string[]) =>
-    request<{ to: string; texts: string[] }>(`film/episodes/${id(projectId)}/translate`, json("POST", { to, texts })),
+  translate: (projectId: string, to: "th" | "en", texts: string[], max?: number[]) =>
+    request<{ to: string; texts: string[] }>(`film/episodes/${id(projectId)}/translate`, json("POST", { to, texts, ...(max ? { max } : {}) })),
   setSkills: (projectId: string, body: { skillIds: string[]; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/skills`, json("PUT", body)).then(normalize),
   /** Dubs the current voices into every clip whose characters' voices changed. */

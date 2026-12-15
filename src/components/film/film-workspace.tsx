@@ -30,7 +30,7 @@ import {
   FilmError, KIND_LABEL, STYLE_LABEL, clock, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
-import { DIRECTIONS_LANG_KEY, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
+import { DIRECTIONS_LANG_KEY, directionLimits, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
 import f from "./film.module.css";
 import x from "./film-work.module.css";
 
@@ -334,7 +334,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
       const thaiTexts = directionTexts(shots).filter(needsEnglish);
       let toSave = shots;
       if (thaiTexts.length > 0) {
-        const r = await filmApi.translate(ep.projectId, "en", thaiTexts);
+        const limits = directionLimits(shots);
+        const r = await filmApi.translate(ep.projectId, "en", thaiTexts, thaiTexts.map((t) => limits.get(t) ?? 2000));
         const en = new Map(thaiTexts.map((t, k) => [t, (r.texts[k] || t).trim()]));
         toSave = shots.map((s) => mapDirections(s, (v) => en.get(v.trim()) ?? v));
         setThai((m) => {

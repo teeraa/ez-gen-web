@@ -32,6 +32,27 @@ export function mapDirections(d: ShotDraft, fn: (text: string) => string): ShotD
   };
 }
 
+/** Field limits of the stored (English) directions, as the API checks them. */
+const LIMITS = { action: 2000, camera: 300, blocking: 600, audio: 600, cutCamera: 200, cutAction: 500, delivery: 120 };
+
+/** Each Thai direction's tightest field limit, so its English is made to fit the field. */
+export function directionLimits(shots: ShotDraft[]): Map<string, number> {
+  const out = new Map<string, number>();
+  const put = (v: string | undefined, max: number) => {
+    const t = v?.trim();
+    if (t) out.set(t, Math.min(out.get(t) ?? max, max));
+  };
+  for (const d of shots) {
+    put(d.action, LIMITS.action);
+    put(d.camera, LIMITS.camera);
+    put(d.blocking, LIMITS.blocking);
+    put(d.audio, LIMITS.audio);
+    (d.cuts ?? []).forEach((c) => { put(c.camera, LIMITS.cutCamera); put(c.action, LIMITS.cutAction); });
+    d.dialogue.forEach((l) => put(l.delivery, LIMITS.delivery));
+  }
+  return out;
+}
+
 /** Every non-empty direction of the shots, deduplicated. */
 export function directionTexts(shots: ShotDraft[]): string[] {
   const out = new Set<string>();
