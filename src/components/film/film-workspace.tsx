@@ -38,7 +38,8 @@ const LENGTHS = [30, 60, 120, 180];
 
 const KIND_ICON = { character: Users, location: MapPin, prop: Package } as const;
 const SECONDS_MIN = 4;
-const SECONDS_MAX = 15;
+// The longest shot any model makes (Seedance 2.5); the chosen model's own range is shown and checked.
+const SECONDS_MAX = 30;
 const active = (s: string | undefined) => s === "queued" || s === "processing";
 // Video edit keeps the clip's motion: an instruction about movement or fighting rarely lands, so
 // the edit box points to rewriting the shot's action and making a new clip instead.
@@ -1144,9 +1145,17 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         </button>
                       </div>
                       <label className={x.inline}>ความยาว
-                        <select value={s.seconds} disabled={lockedByVideo} onChange={(e) => { const n = Number(e.target.value); const fits = (s.trimIn ?? 0) + (s.trimOut ?? 0) <= n - 1; edit(i, { seconds: n, ...(fits ? {} : { trimIn: 0, trimOut: 0 }) }); }}>
-                          {Array.from({ length: SECONDS_MAX - SECONDS_MIN + 1 }, (_, k) => SECONDS_MIN + k).map((n) => <option key={n} value={n}>{n} วินาที</option>)}
-                        </select>
+                        {(() => {
+                          // Typed freely (a half-typed "2" on the way to "25" is kept), clamped on blur.
+                          const lo = Math.max(SECONDS_MIN, modelInfo?.minSeconds ?? SECONDS_MIN), hi = Math.min(SECONDS_MAX, modelInfo?.maxSeconds ?? SECONDS_MAX);
+                          const set = (n: number) => { const fits = (s.trimIn ?? 0) + (s.trimOut ?? 0) <= n - 1; edit(i, { seconds: n, ...(fits ? {} : { trimIn: 0, trimOut: 0 }) }); };
+                          return <>
+                            <input type="number" inputMode="numeric" min={lo} max={hi} step={1} style={{ width: "5.5em" }} disabled={lockedByVideo} value={s.seconds || ""} aria-describedby={`shot-seconds-${i}`}
+                              onChange={(e) => { const n = Math.trunc(Number(e.target.value)); if (e.target.value === "") set(0); else if (Number.isFinite(n) && n >= 0 && n <= 99) set(n); }}
+                              onBlur={() => { if (s.seconds < lo || s.seconds > SECONDS_MAX) set(Math.min(Math.max(s.seconds, lo), hi)); }} />
+                            <small id={`shot-seconds-${i}`}>วินาที ({lo}–{hi}{modelInfo ? ` · ${modelInfo.label}` : ""})</small>
+                          </>;
+                        })()}
                       </label>
                         <div className={x.trims}>
                           <label>ตัดหัว (วินาที)
