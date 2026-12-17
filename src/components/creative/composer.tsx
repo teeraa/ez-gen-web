@@ -31,7 +31,7 @@ import {
   type ImageSubmission,
   type ImageInput,
 } from "@/lib/image-submission";
-import { visualStyles, moods, productMoods, designFormats, restoreCharacterDraft, imageDesignOptions, type ImageCategory, type CharacterDesignOptions } from "@/lib/character-design";
+import { visualStyles, moods, productMoods, designFormats, characterSubjects, type CharacterSubject, restoreCharacterDraft, imageDesignOptions, type ImageCategory, type CharacterDesignOptions } from "@/lib/character-design";
 import { useRefreshPolling } from "@/hooks/use-refresh-polling";
 import { earliestExpiry } from "@/lib/refresh-polling";
 import controls from "./character-controls.module.css";
@@ -52,6 +52,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
   const [visualStyle, setVisualStyle] = useState<NonNullable<CharacterDesignOptions["visualStyle"]>>("auto");
   const [mood, setMood] = useState<NonNullable<CharacterDesignOptions["mood"]>>("neutral");
   const [designFormat, setDesignFormat] = useState<NonNullable<CharacterDesignOptions["designFormat"]>>("full_body");
+  const [subjectKind, setSubjectKind] = useState<CharacterSubject>("auto");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [job, setJob] = useState<JobDTO | null>(null);
@@ -87,6 +88,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
       setVisualStyle(pendingInput.visualStyle ?? "auto");
       setMood(pendingInput.mood ?? "neutral");
       setDesignFormat(pendingInput.designFormat ?? "full_body");
+      setSubjectKind(pendingInput.subject ?? "auto");
     }
     const draft = sessionStorage.getItem("violet-character-draft");
     const restoredDraft = restoreCharacterDraft(draft);
@@ -97,6 +99,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
       setVisualStyle(restoredDraft.visualStyle ?? "auto");
       setMood(restoredDraft.mood ?? "neutral");
       setDesignFormat(restoredDraft.designFormat ?? "full_body");
+      setSubjectKind(restoredDraft.subject ?? "auto");
       setReference(restoredDraft.referenceImageId);
       setReferenceName(restoredDraft.referenceName ?? "");
       setReferenceExpiry(restoredDraft.referenceExpiresAt);
@@ -119,6 +122,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
                 setVisualStyle(restoredDraft.visualStyle ?? "auto");
                 setMood(restoredDraft.mood ?? "neutral");
                 setDesignFormat(restoredDraft.designFormat ?? "full_body");
+      setSubjectKind(restoredDraft.subject ?? "auto");
               }
               if (requestedCategory === "product") setCategory("product");
             }
@@ -176,7 +180,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
   });
   useEffect(() => () => { if (referencePreview) URL.revokeObjectURL(referencePreview); }, [referencePreview]);
   function persistDraft(changes: Partial<{ category: ImageCategory; prompt: string; aspectRatio: AspectRatio; referenceImageId: string | undefined; referenceName: string; referenceExpiresAt: string | undefined } & CharacterDesignOptions> = {}) {
-    sessionStorage.setItem("violet-character-draft", JSON.stringify({ version: 1, category, prompt: brief, aspectRatio: ratio, visualStyle, mood, designFormat, referenceImageId: reference, referenceName, referenceExpiresAt: referenceExpiry, ...changes }));
+    sessionStorage.setItem("violet-character-draft", JSON.stringify({ version: 1, category, prompt: brief, aspectRatio: ratio, visualStyle, mood, designFormat, subject: subjectKind, referenceImageId: reference, referenceName, referenceExpiresAt: referenceExpiry, ...changes }));
   }
   const referenceAvailable = category === "product"
     ? capability?.supportsReferenceImage === true
@@ -210,7 +214,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
           prompt: brief.trim(),
           aspectRatio: ratio,
           referenceImageId: reference,
-          ...imageDesignOptions(category, { visualStyle, mood, designFormat }),
+          ...imageDesignOptions(category, { visualStyle, mood, designFormat, subject: subjectKind }),
         },
         job,
         () => crypto.randomUUID(),
@@ -225,6 +229,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
       setVisualStyle(input.visualStyle ?? "auto");
       setMood(input.mood ?? "neutral");
       setDesignFormat(input.designFormat ?? "full_body");
+      setSubjectKind(input.subject ?? "auto");
       sessionStorage.setItem(
         "violet-character-submission",
         JSON.stringify(attempt),
@@ -421,6 +426,22 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
           </section>
 
           <div className={`${controls.designOptions} ${ui.section}`}>
+            {category === "character" && (
+              <fieldset disabled={locked} className={controls.tagGroup}>
+                <legend>ตัวละครเป็น</legend>
+                <div className={`${controls.tags} ${ui.chips}`}>
+                  {characterSubjects.map((item) => (
+                    <button type="button" key={item.value} aria-pressed={subjectKind === item.value}
+                      onClick={() => { setSubjectKind(item.value); persistDraft({ subject: item.value }); }}>
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+                <p className={controls.subjectHelp}>
+                  {subjectKind === "auto" ? "อ่านจากคำอธิบายตัวละคร · ถ้าเป็นสัตว์หรือสัตว์ในตำนานแต่ได้ผลเป็นคน ให้เลือกเอง" : subjectKind === "creature" ? "สัตว์ในตำนานหรือแฟนตาซี เช่น มังกร ม้าเพกาซัส ยูนิคอร์น · คงปีก เขา และลักษณะพิเศษไว้" : "ภาพจะคงตัวละครเป็นชนิดนี้"}
+                </p>
+              </fieldset>
+            )}
             <fieldset disabled={locked} className={controls.tagGroup}>
               <legend>สไตล์ภาพ</legend>
               <div className={`${controls.tags} ${ui.chips}`}>

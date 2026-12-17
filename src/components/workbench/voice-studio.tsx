@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AudioLines, Loader2, Mic, Music, Pause, Play, Sparkles, Waves, Download, Trash2 } from "lucide-react";
 import w from "./workbench.module.css";
-import { NOT_CONNECTED, Wave, WorkbenchHead, useToast } from "./workbench-ui";
-import { formatVoiceDuration, voiceApi, VoiceApiError, type VoiceCapabilities, type VoiceGeneration, type VoicePreset, type VoiceProfile } from "@/lib/voice-api";
+import { Wave, WorkbenchHead, useToast } from "./workbench-ui";
+import { formatVoiceDuration, voiceApi, VoiceApiError, type SoundGeneration, type SoundKind, type VoiceCapabilities, type VoiceGeneration, type VoicePreset, type VoiceProfile } from "@/lib/voice-api";
 import { MyVoices, profileColor } from "./my-voices";
 
 type Tab = "tts" | "music" | "sfx";
@@ -25,15 +25,13 @@ const VOICES: VoicePreset[] = [
 ];
 
 const EMOTIONS = ["ปกติ", "ตื่นเต้น", "อบอุ่น", "จริงจัง", "เศร้า", "กระซิบ"];
+// Shown until /voice/capabilities answers; the server lists are the source of truth.
 const GENRES = ["ซีเนมาติก", "ป๊อป", "โลไฟ", "อิเล็กทรอนิกส์", "อะคูสติก", "ไทยร่วมสมัย"];
-const MOODS = ["มีพลัง", "ผ่อนคลาย", "ลึกลับ", "อบอุ่น", "ตื่นเต้น"];
+const MOODS = ["มีพลัง", "ผ่อนคลาย", "ลึกลับ", "อบอุ่น", "ตื่นเต้น", "เศร้า", "สนุกสนาน"];
 const SFX = ["เสียงฝนตก", "ประตูเปิด", "ฝีเท้าบนพื้นไม้", "ฝูงชนในตลาด", "วูช / ทรานซิชัน", "เสียงคลื่นทะเล"];
 
-// Placeholder rows for the tabs that are not connected yet.
-const SAMPLES: Record<"music" | "sfx", { title: string; meta: string }[]> = {
-  music: [{ title: "ซีเนมาติก · ลึกลับ", meta: "0:30 · 96 BPM" }],
-  sfx: [{ title: "เสียงฝนตกเบา ๆ", meta: "0:08" }],
-};
+type SoundState = { items: SoundGeneration[]; total: number; page: number; loaded: boolean; error: string };
+const EMPTY_SOUNDS: SoundState = { items: [], total: 0, page: 0, loaded: false, error: "" };
 
 export function VoiceStudio() {
   const [tab, setTab] = useState<Tab>("tts");
@@ -45,6 +43,9 @@ export function VoiceStudio() {
   const [genre, setGenre] = useState("ซีเนมาติก");
   const [mood, setMood] = useState("ลึกลับ");
   const [duration, setDuration] = useState(30);
+  const [sfxSeconds, setSfxSeconds] = useState(8);
+  const [sounds, setSounds] = useState<Record<SoundKind, SoundState>>({ music: EMPTY_SOUNDS, sfx: EMPTY_SOUNDS });
+  const [soundBusy, setSoundBusy] = useState<SoundKind | null>(null);
   const [playing, setPlaying] = useState<string | null>(null);
   const toast = useToast();
   const [caps, setCaps] = useState<VoiceCapabilities | null>(null);
@@ -63,6 +64,36 @@ export function VoiceStudio() {
   const voices = caps?.voices.length ? caps.voices : VOICES;
   const emotions = caps?.emotions.length ? caps.emotions : EMOTIONS;
   const available = caps?.available ?? false;
+  const genres = caps?.musicGenres?.length ? caps.musicGenres : GENRES;
+  const moods = caps?.musicMoods?.length ? caps.musicMoods : MOODS;
+  const soundAvailable = caps?.soundAvailable ?? false;
+  const soundMaxSeconds = caps?.soundMaxSeconds ?? 120;
+  const soundPending = useRef<{ key: string; id: string } | null>(null);
+
+  const loadSounds = useCallback(async (kind: SoundKind, next: number, signal?: AbortSignal) => {
+    try {
+      const list = await voiceApi.sounds(kind, next, signal);
+      setSounds((prev) => {
+        const cur = prev[kind];
+        const items = next === 1 ? list.items : [...cur.items, ...list.items.filter((x) => !cur.items.some((p) => p.id === x.id))];
+        return { ...prev, [kind]: { items, total: list.total, page: next, loaded: true, error: "" } };
+      });
+    } catch (e) {
+      if (signal?.aborted) return;
+      const message = e instanceof Error ? e.message : "โหลดประวัติไม่สำเร็จ";
+      setSounds((prev) => ({ ...prev, [kind]: { ...prev[kind], loaded: true, error: message } }));
+      if (next > 1) toast.show(message);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- toast is stable enough for error reporting
+  }, []);
+
+  // Each sound tab loads its history the first time it is opened.
+  useEffect(() => {
+    if (tab === "tts" || sounds[tab].loaded) return;
+    const ctrl = new AbortController();
+    void loadSounds(tab, 1, ctrl.signal);
+    return () => ctrl.abort();
+  }, [tab, sounds, loadSounds]);
 
   const loadHistory = useCallback(async (next: number, signal?: AbortSignal) => {
     const list = await voiceApi.list(next, signal);
@@ -94,7 +125,7 @@ export function VoiceStudio() {
 
   useEffect(() => () => { audio.current?.pause(); }, []);
 
-  const play = (item: VoiceGeneration) => {
+  const play = (item: { id: string; audioUrl: string }, reload: () => Promise<unknown> = () => loadHistory(1)) => {
     if (playing === item.id) { audio.current?.pause(); setPlaying(null); return; }
     audio.current?.pause();
     const el = new Audio(item.audioUrl);
@@ -104,7 +135,7 @@ export function VoiceStudio() {
       setPlaying(null);
       // Signed URLs last about an hour; refresh them and ask the user to press play again.
       toast.show("ลิงก์เสียงหมดอายุ กำลังโหลดใหม่ กรุณากดเล่นอีกครั้ง");
-      loadHistory(1).catch(() => undefined);
+      reload().catch(() => undefined);
     };
     setPlaying(item.id);
     el.play().catch(() => setPlaying(null));
@@ -144,16 +175,59 @@ export function VoiceStudio() {
       setDeleting(null);
     }
   };
+  const generateSound = async (kind: SoundKind) => {
+    const body = kind === "music"
+      ? { kind, prompt: text.trim(), genre, mood, seconds: duration }
+      : { kind, prompt: text.trim(), genre: "", mood: "", seconds: sfxSeconds };
+    const key = JSON.stringify(body);
+    if (soundPending.current?.key !== key) soundPending.current = { key, id: crypto.randomUUID() };
+    setSoundBusy(kind);
+    try {
+      const item = await voiceApi.generateSound({ requestId: soundPending.current.id, ...body });
+      soundPending.current = null;
+      setSounds((prev) => {
+        const cur = prev[kind];
+        const known = cur.items.some((x) => x.id === item.id);
+        return { ...prev, [kind]: { ...cur, items: [item, ...cur.items.filter((x) => x.id !== item.id)], total: known ? cur.total : cur.total + 1 } };
+      });
+      toast.show(kind === "music" ? "สร้างเพลงประกอบเรียบร้อย" : "สร้างเอฟเฟกต์เสียงเรียบร้อย");
+      play(item, () => loadSounds(kind, 1));
+    } catch (e) {
+      if (e instanceof VoiceApiError && e.status >= 400 && e.status < 500 && e.status !== 429) soundPending.current = null;
+      toast.show(e instanceof Error ? e.message : "สร้างเสียงไม่สำเร็จ");
+    } finally {
+      setSoundBusy(null);
+    }
+  };
+
+  const removeSound = async (item: SoundGeneration) => {
+    setDeleting(item.id);
+    try {
+      await voiceApi.removeSound(item.id);
+      if (playing === item.id) { audio.current?.pause(); setPlaying(null); }
+      setSounds((prev) => {
+        const cur = prev[item.kind];
+        return { ...prev, [item.kind]: { ...cur, items: cur.items.filter((x) => x.id !== item.id), total: Math.max(0, cur.total - 1) } };
+      });
+    } catch (e) {
+      toast.show(e instanceof Error ? e.message : "ลบไม่สำเร็จ");
+    } finally {
+      setDeleting(null);
+    }
+  };
+
+  const busyNow = tab === "tts" ? busy : soundBusy === tab;
+  const canGenerate = text.trim().length >= 2 && !busyNow && (tab === "tts" ? available : soundAvailable);
   const placeholder = tab === "tts"
     ? "พิมพ์บทพากย์ เช่น “ในร้านหนังสือเก่าที่ไม่มีใครแวะเวียน มีแมวตัวหนึ่งที่พูดได้…”"
     : tab === "music"
       ? "อธิบายเพลงที่ต้องการ เช่น เปียโนเบา ๆ ค่อย ๆ ไต่ระดับ จบด้วยสตริงอลังการ"
       : "อธิบายเสียงที่ต้องการ เช่น เสียงฝนตกบนหลังคาสังกะสี มีฟ้าร้องไกล ๆ";
-  const maxLength = tab === "tts" ? (caps?.maxChars ?? 1500) : 500;
+  const maxLength = tab === "tts" ? (caps?.maxChars ?? 1500) : (caps?.soundMaxChars ?? 500);
 
   return (
     <div className={w.page}>
-      <WorkbenchHead icon={<AudioLines aria-hidden />} title="เสียง" description="สร้างเสียงพากย์ เพลงประกอบ และเอฟเฟกต์เสียง แล้วนำไปใช้ใน AI ตัดต่อ" preview={tab !== "tts"} />
+      <WorkbenchHead icon={<AudioLines aria-hidden />} title="เสียง" description="สร้างเสียงพากย์ เพลงประกอบ และเอฟเฟกต์เสียง แล้วนำไปใช้ใน AI ตัดต่อ" preview={false} />
       <div className={w.tabs} role="tablist" aria-label="ประเภทเสียง">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => { setTab(id); setText(""); }}>
@@ -163,7 +237,7 @@ export function VoiceStudio() {
       </div>
 
       <div className={w.split}>
-        <form className={`${w.panel} ${w.panelSticky}`} onSubmit={(e) => { e.preventDefault(); if (tab === "tts") { if (!busy) void generate(); } else toast.show(NOT_CONNECTED); }}>
+        <form className={`${w.panel} ${w.panelSticky}`} onSubmit={(e) => { e.preventDefault(); if (!canGenerate) return; if (tab === "tts") void generate(); else void generateSound(tab); }}>
           <label className={w.field}>
             <span className={w.fieldRow}>{tab === "tts" ? "บทพากย์" : "คำอธิบาย"}<span className={w.counter}>{text.length}/{maxLength}</span></span>
             <textarea value={text} maxLength={maxLength} onChange={(e) => setText(e.target.value)} placeholder={placeholder} />
@@ -204,34 +278,40 @@ export function VoiceStudio() {
           {tab === "music" && <>
             <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
               <legend style={{ marginBottom: 6 }}>แนวเพลง</legend>
-              <div className={w.chips}>{GENRES.map((g) => <button key={g} type="button" aria-pressed={genre === g} onClick={() => setGenre(g)}>{g}</button>)}</div>
+              <div className={w.chips}>{genres.map((g) => <button key={g} type="button" aria-pressed={genre === g} onClick={() => setGenre(g)}>{g}</button>)}</div>
             </fieldset>
             <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
               <legend style={{ marginBottom: 6 }}>อารมณ์เพลง</legend>
-              <div className={w.chips}>{MOODS.map((m) => <button key={m} type="button" aria-pressed={mood === m} onClick={() => setMood(m)}>{m}</button>)}</div>
+              <div className={w.chips}>{moods.map((m) => <button key={m} type="button" aria-pressed={mood === m} onClick={() => setMood(m)}>{m}</button>)}</div>
             </fieldset>
             <label className={w.range}>ความยาว
-              <input type="range" min={10} max={120} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
+              <input type="range" min={10} max={soundMaxSeconds} step={5} value={duration} onChange={(e) => setDuration(Number(e.target.value))} />
               <output>{duration} วิ</output>
             </label>
           </>}
 
-          {tab === "sfx" && (
+          {tab === "sfx" && <>
             <fieldset className={w.field} style={{ border: 0, padding: 0, margin: 0 }}>
               <legend style={{ marginBottom: 6 }}>ไอเดียเสียง</legend>
               <div className={w.chips}>{SFX.map((s) => <button key={s} type="button" aria-pressed={text === s} onClick={() => setText(s)}>{s}</button>)}</div>
             </fieldset>
-          )}
+            <label className={w.range}>ความยาว
+              <input type="range" min={3} max={30} step={1} value={sfxSeconds} onChange={(e) => setSfxSeconds(Number(e.target.value))} />
+              <output>{sfxSeconds} วิ</output>
+            </label>
+          </>}
 
-          <button className={`${w.primary} ${w.block}`} disabled={text.trim().length < 2 || (tab === "tts" && (busy || !available))} aria-busy={tab === "tts" && busy}>
-            {tab === "tts" && busy ? <Loader2 aria-hidden className={w.spin} /> : <Sparkles aria-hidden />}
-            {tab === "tts" ? (busy ? "กำลังสร้างเสียง…" : "สร้างเสียงพากย์") : tab === "music" ? "สร้างเพลงประกอบ" : "สร้างเอฟเฟกต์เสียง"}
+          <button className={`${w.primary} ${w.block}`} disabled={!canGenerate} aria-busy={busyNow}>
+            {busyNow ? <Loader2 aria-hidden className={w.spin} /> : <Sparkles aria-hidden />}
+            {busyNow ? (tab === "tts" ? "กำลังสร้างเสียง…" : tab === "music" ? "กำลังสร้างเพลง… (อาจใช้เวลา 1-2 นาที)" : "กำลังสร้างเสียง…")
+              : tab === "tts" ? "สร้างเสียงพากย์" : tab === "music" ? "สร้างเพลงประกอบ" : "สร้างเอฟเฟกต์เสียง"}
           </button>
           <p className={w.note}>
-            {tab !== "tts" ? "ตัวอย่าง UI · ยังไม่มีการสร้างเสียงจริงและไม่ใช้เครดิต"
-              : loading ? "กำลังตรวจสอบระบบสร้างเสียง…"
-              : !available ? "ระบบสร้างเสียงยังไม่ได้ตั้งค่า (BYTEPLUS_VOICE_API_KEY) กรุณาติดต่อผู้ดูแลระบบ"
-              : "สร้างด้วย seed-audio-1.0 · ความยาวเสียงไม่เกิน 120 วินาทีต่อครั้ง"}
+            {loading ? "กำลังตรวจสอบระบบสร้างเสียง…"
+              : tab === "tts" && !available ? "ระบบสร้างเสียงยังไม่ได้ตั้งค่า (BYTEPLUS_VOICE_API_KEY) กรุณาติดต่อผู้ดูแลระบบ"
+              : tab !== "tts" && !soundAvailable ? "ระบบสร้างเพลงและเอฟเฟกต์เสียงยังไม่พร้อม กรุณาติดต่อผู้ดูแลระบบ"
+              : tab === "tts" ? "สร้างด้วย seed-audio-1.0 · ความยาวเสียงไม่เกิน 120 วินาทีต่อครั้ง"
+              : `สร้างด้วย seed-audio-1.0 · ยาวได้ไม่เกิน ${soundMaxSeconds} วินาที ถ้าได้ยาวกว่าที่ตั้งไว้ระบบจะตัดให้พอดีและค่อย ๆ เบาเสียงตอนจบ`}
           </p>
         </form>
 
@@ -253,7 +333,7 @@ export function VoiceStudio() {
             </div>
           </>}
 
-          <h2 className={w.sectionTitle}>ที่สร้างล่าสุด{tab === "tts" && total > 0 ? ` (${total})` : ""}</h2>
+          <h2 className={w.sectionTitle}>ที่สร้างล่าสุด{tab === "tts" ? (total > 0 ? ` (${total})` : "") : sounds[tab].total > 0 ? ` (${sounds[tab].total})` : ""}</h2>
           {tab === "tts" ? (
             <div className={w.list}>
               {loading && <p className={w.note}>กำลังโหลดประวัติ…</p>}
@@ -278,17 +358,30 @@ export function VoiceStudio() {
             </div>
           ) : (
           <div className={w.list}>
-            {SAMPLES[tab].map((item, i) => (
-              <div key={item.title} className={w.row} style={{ gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1.4fr) auto" }}>
-                <button type="button" className={w.play} aria-label={`เล่น ${item.title}`} onClick={() => toast.show("ไฟล์ตัวอย่าง ยังไม่มีเสียงจริง")}><Play aria-hidden /></button>
-                <span><b>{item.title}</b><span>{item.meta}</span></span>
-                <Wave seed={i + tab.length} bars={36} />
+            {!sounds[tab].loaded && <p className={w.note}>กำลังโหลดประวัติ…</p>}
+            {sounds[tab].loaded && sounds[tab].error && sounds[tab].items.length === 0 && <p className={w.note} role="alert">{sounds[tab].error}</p>}
+            {sounds[tab].loaded && !sounds[tab].error && sounds[tab].items.length === 0 && (
+              <p className={w.note}>{tab === "music" ? "ยังไม่มีเพลงประกอบ ลองอธิบายเพลงแล้วกด “สร้างเพลงประกอบ”" : "ยังไม่มีเอฟเฟกต์เสียง ลองอธิบายเสียงแล้วกด “สร้างเอฟเฟกต์เสียง”"}</p>
+            )}
+            {sounds[tab].items.map((item, i) => (
+              <div key={item.id} className={w.row} style={{ gridTemplateColumns: "40px minmax(0,1fr) minmax(0,1.4fr) auto" }}>
+                <button type="button" className={w.play} aria-label={playing === item.id ? "หยุด" : "เล่น"} onClick={() => play(item, () => loadSounds(item.kind, 1))}>
+                  {playing === item.id ? <Pause aria-hidden /> : <Play aria-hidden />}
+                </button>
+                <span title={item.prompt}>
+                  <b>{item.prompt.length > 40 ? `${item.prompt.slice(0, 40)}…` : item.prompt}</b>
+                  <span>{[item.genre, item.mood, formatVoiceDuration(item.duration || item.targetSeconds)].filter(Boolean).join(" · ")}</span>
+                </span>
+                <Wave seed={i + item.prompt.length} bars={36} on={playing === item.id} />
                 <span className={w.cardActions}>
-                  <button type="button" className={w.ghost} aria-label="ดาวน์โหลด" onClick={() => toast.show(NOT_CONNECTED)}><Download aria-hidden /></button>
-                  <button type="button" className={w.ghost} aria-label="ลบ" onClick={() => toast.show(NOT_CONNECTED)}><Trash2 aria-hidden /></button>
+                  <a className={w.ghost} aria-label="ดาวน์โหลด" href={item.downloadUrl} download><Download aria-hidden /></a>
+                  <button type="button" className={w.ghost} aria-label="ลบ" disabled={deleting === item.id} onClick={() => void removeSound(item)}><Trash2 aria-hidden /></button>
                 </span>
               </div>
             ))}
+            {sounds[tab].items.length < sounds[tab].total && (
+              <button type="button" className={w.secondary} onClick={() => void loadSounds(tab, sounds[tab].page + 1)}>โหลดเพิ่ม</button>
+            )}
           </div>
           )}
         </div>

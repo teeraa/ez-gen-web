@@ -21,12 +21,27 @@ export interface TimelineShot {
   audio: string; silent: boolean;
   /** Sub-shots inside the clip (hard cuts the model makes); 0 or 1 = one take. */
   cuts: number;
+  /** Seconds into the clip of each hard cut; without it the cuts are spread evenly. */
+  cutAt?: number[];
   /** The chat edits this shot (or its scene). */
   targeted: boolean;
 }
+/** A generated dialogue line on the film: where it starts in its clip and on the film. */
+export interface TimelineLine {
+  key: string; shot: number; line: number;
+  /** Seconds from the clip start (what is saved) and the clip's start on the film (before trims). */
+  at: number; clipStart: number; seconds: number;
+  /** The latest start in the clip that keeps the whole line inside it. */
+  max: number;
+  speaker: string; text: string;
+  /** Not generated yet: the planned start (dashed); moving it changes the shot's dialogue timing. */
+  planned?: boolean;
+  /** The line sets no start; this is where the server will put it. */
+  auto?: boolean;
+}
 export interface TimelineScene { start: number; seconds: number; title: string; first: number; targeted: boolean }
 
-const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
+const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["voice", "เสียงพากย์"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
 const ZOOM_MIN = 8;
 const ZOOM_MAX = 64;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
@@ -34,7 +49,7 @@ const round = (n: number) => Math.round(n * 10) / 10;
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 const DRAG_PX = 5;
 
-type Drag = { kind: "shot" | "scene" | "music"; index: number; dx: number };
+type Drag = { kind: "shot" | "scene" | "music" | "line"; index: number; dx: number };
 
 /** The music as the timeline edits it: where it starts on the film, its trimmed head and its length (0 = to the end). */
 export interface TimelineMusic { name: string; seconds: number; volume: number; start: number; trimIn: number; length: number }
@@ -70,8 +85,12 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
+  /** Generated dialogue lines; dragging one moves it inside its clip without a new video. */
+  lines?: TimelineLine[];
+  /** Saves a moved line: its new start in seconds from the clip start. */
+  onMoveLine?: (shot: number, line: number, at: number, planned: boolean) => void;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
   music: TimelineMusic | null;
@@ -255,6 +274,15 @@ export function FilmTimeline({ shots, scenes, total, sel, time, zoom, playing, c
             <button type="button" className={x.tlAddScene} style={{ left: total * zoom + 6 }} disabled={!canAdd} onClick={() => onInsertShot(shots.length)}><Plus size={13} /> ช็อต</button>
           </div>
 
+          <div className={x.tlLane} data-lane="voice">
+            {lines.map((l) => (
+              <VoiceBlock key={l.key} line={l} zoom={zoom} selected={l.shot === sel} movable={!!onMoveLine}
+                onDragging={(on) => setDrag(on ? { kind: "line", index: 0, dx: 0 } : null)}
+                onSelect={() => onSelect(l.shot)}
+                onMove={(at) => onMoveLine?.(l.shot, l.line, at, !!l.planned)} />
+            ))}
+          </div>
+
           <div className={x.tlLane} data-lane="audio">
             {shots.map((sh, k) => (sh.audio || sh.silent) && (
               <button key={sh.key} type="button" className={x.tlAudio} data-silent={sh.silent || undefined} style={{ left: sh.start * zoom, width: sh.seconds * zoom }} title={sh.silent ? "ช็อตที่มีบทพูดไม่มีเสียงประกอบจากโมเดล" : `${sh.audio} — เสียงประกอบอยู่ในวิดีโอ ย้ายตามช็อต`} onClick={() => onSelect(k)}>
@@ -311,9 +339,9 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
           if ((e.key === "Delete" || e.key === "Backspace") && onRemove) { e.preventDefault(); onRemove(); }
         }}>
         <span className={x.tlThumb}>{shot.thumb}</span>
-        {shot.cuts > 1 && Array.from({ length: shot.cuts - 1 }, (_, c) => {
-          // The model spreads the cuts about evenly over the whole clip; trims hide its ends.
-          const at = ((c + 1) * shot.full) / shot.cuts - shot.trimIn;
+        {(shot.cutAt ?? (shot.cuts > 1 ? Array.from({ length: shot.cuts - 1 }, (_, c) => ((c + 1) * shot.full) / shot.cuts) : [])).map((t, c) => {
+          // Timed cuts sit at their seconds; untimed ones spread about evenly. Trims hide the ends.
+          const at = t - shot.trimIn;
           return at > 0.2 && at < shot.seconds - 0.2 ? <i key={c} className={x.tlCut} style={{ left: at * zoom }} aria-hidden /> : null;
         })}
         {shot.targeted && <span className={x.tlTarget} title="แชตจะแก้ช็อตนี้"><MessagesSquare size={10} aria-hidden />{width >= 90 ? " แชต" : ""}</span>}
@@ -442,5 +470,42 @@ function TrimHandle({ side, left, value, max, zoom, selected, label, onChange }:
       }}>
       {active && <b className={x.tlBubble}>{name} {value.toFixed(1)} วิ</b>}
     </span>
+  );
+}
+
+/**
+ * A dubbed line in the voice lane. Dragging moves it along its own clip (0.1 s steps, the whole
+ * line stays inside the clip); arrow keys nudge it by 0.1 s. The move is sent once, on release.
+ */
+function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMove }: { line: TimelineLine; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void }) {
+  const [dx, setDx] = useState(0);
+  const clamp = (at: number) => Math.round(Math.min(line.max, Math.max(0, at)) * 10) / 10;
+  const at = clamp(line.at + dx);
+  const handlers = useDragX(zoom, {
+    start: () => movable,
+    move: (sec) => { if (dx === 0) onDragging(true); setDx(sec); },
+    end: (sec, moved) => {
+      setDx(0);
+      onDragging(false);
+      if (!moved) { onSelect(); return; }
+      const next = clamp(line.at + sec);
+      if (next !== line.at) onMove(next);
+    },
+  });
+  const nudge = (e: ReactKeyboardEvent) => {
+    if (!movable || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+    e.preventDefault();
+    const next = clamp(line.at + (e.key === "ArrowLeft" ? -0.1 : 0.1));
+    if (next !== line.at) onMove(next);
+  };
+  return (
+    <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={line.planned || undefined}
+      style={{ left: (line.clipStart + at) * zoom, width: Math.max(6, line.seconds * zoom) }}
+      title={`${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(1)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับ`}
+      aria-label={`เสียงพากย์ ${line.speaker} เริ่มวินาทีที่ ${at.toFixed(1)} ของคลิป`}
+      {...handlers} onKeyDown={nudge}>
+      <b>{line.speaker}</b> {line.text}
+      {dx !== 0 && <small className={x.tlVoiceAt}>{at.toFixed(1)} วิ</small>}
+    </button>
   );
 }

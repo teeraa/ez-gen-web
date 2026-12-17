@@ -1,8 +1,9 @@
 "use client";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Coins, LogOut, Monitor, Moon, Palette, Settings as SettingsIcon, ShieldCheck, Sparkles, Sun, UserRound } from "lucide-react";
+import { ArrowUpRight, Coins, KeyRound, LogOut, Monitor, Moon, Palette, Settings as SettingsIcon, ShieldCheck, Sparkles, Sun, UserRound } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
+import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
 import { applyTheme, currentTheme, subscribeTheme, type Theme } from "@/lib/theme";
 import { creativeApi, type ImageCapabilities } from "@/lib/creative-api";
@@ -15,6 +16,7 @@ export interface SettingsBalance { points: number; plan: string; unavailable: bo
 
 const SECTIONS = [
   { id: "account", label: "บัญชี", icon: UserRound },
+  { id: "security", label: "ความปลอดภัย", icon: KeyRound },
   { id: "appearance", label: "การแสดงผล", icon: Palette },
   { id: "generation", label: "การสร้าง", icon: Sparkles },
   { id: "points", label: "พอยต์และแพ็กเกจ", icon: Coins },
@@ -86,6 +88,11 @@ export function SettingsView({ user, balance }: { user: SettingsUser; balance: S
                 </form>
               </div>
             </div>
+          </section>
+
+          <section id="security" className={c.card} aria-labelledby="security-title">
+            <div className={c.cardHead}><h2 id="security-title">ความปลอดภัย</h2><p>เปลี่ยนรหัสผ่านที่ใช้เข้าสู่ระบบ</p></div>
+            <div className={c.formBody}><ChangePasswordForm /></div>
           </section>
 
           <section id="appearance" className={c.card} aria-labelledby="appearance-title">

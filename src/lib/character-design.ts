@@ -20,7 +20,15 @@ export const designFormats = [
   { value: "turnaround", label: "ชีตออกแบบ 3 มุม", description: "ด้านหน้า ด้านข้าง และด้านหลัง สำหรับตรวจงานออกแบบ ควรใช้ภาพเต็มตัวมุมเดียวเมื่อนำไปสร้างวิดีโอ" },
   { value: "portrait", label: "ใบหน้าและไหล่", description: "เห็นรายละเอียดใบหน้าและทรงผมชัด เหมาะเป็นภาพอ้างอิงเพิ่มเติม" },
 ] as const;
+export const characterSubjects = [
+  { value: "auto", label: "อัตโนมัติ" },
+  { value: "human", label: "คน" },
+  { value: "animal", label: "สัตว์" },
+  { value: "creature", label: "สิ่งมีชีวิตแฟนตาซี" },
+] as const;
+export type CharacterSubject = (typeof characterSubjects)[number]["value"];
 export interface CharacterDesignOptions {
+  subject?: CharacterSubject;
   visualStyle?: (typeof visualStyles)[number]["value"];
   mood?: (typeof moods)[number]["value"];
   designFormat?: (typeof designFormats)[number]["value"];
@@ -49,6 +57,7 @@ export function restoreCharacterDraft(value: string | null): CharacterDraft | nu
       aspectRatio: ["1:1", "3:4", "4:3", "16:9", "9:16"].includes(candidate.aspectRatio) ? candidate.aspectRatio : undefined,
       visualStyle: visualStyles.some((item) => item.value === candidate.visualStyle) ? candidate.visualStyle : "auto",
       mood: moods.some((item) => item.value === candidate.mood) ? candidate.mood : "neutral",
+      subject: candidate.category === "product" ? undefined : characterSubjects.some((item) => item.value === candidate.subject) ? candidate.subject : "auto",
       designFormat: candidate.category === "product" ? undefined : designFormats.some((item) => item.value === candidate.designFormat) ? candidate.designFormat : "full_body",
     };
   } catch {
@@ -63,5 +72,5 @@ export const productMoods = moods.map((item) => ({
 }));
 export function imageDesignOptions(category: ImageCategory, options: CharacterDesignOptions) {
   return { category, visualStyle: options.visualStyle, mood: options.mood,
-    ...(category === "character" ? { designFormat: options.designFormat } : {}) };
+    ...(category === "character" ? { designFormat: options.designFormat, subject: options.subject ?? "auto" } : {}) };
 }

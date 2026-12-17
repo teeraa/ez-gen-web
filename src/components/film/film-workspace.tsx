@@ -27,7 +27,7 @@ import { DialoguePreview, type PlacedLine } from "./dialogue-preview";
 import { characterVoiceLabel } from "@/lib/voice-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
 import {
-  FilmError, KIND_LABEL, STYLE_LABEL, clock, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
+  FilmError, KIND_LABEL, STYLE_LABEL, SPEECH_MODE_KEY, clock, lineSchedule, filmCutSpans, filmCutTimes, filmHardCuts, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
 import { DIRECTIONS_LANG_KEY, directionLimits, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
@@ -132,10 +132,16 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   // window.confirm is silently suppressed in some embedded browsers (e.g. the Claude browser pane).
   const [confirm, confirmDialog] = useConfirm();
   const [quality, setQuality] = useState<"draft" | "full">("draft");
-  // Native speech keeps lips and words from one model; dub keeps the exact bound voice but lips drift.
-  // Dialogue is always spoken by the video model from each character's voice sample (lips match);
-  // overlaid dubbing was removed because lips never matched. Old dubbed clips still play and export.
-  const speech: SpeechMode = "native";
+  // "native" (default): the video model speaks from each character's voice sample. "dub"
+  // (experimental, opt-in): the bound voices speak the exact Thai lines first, the video is made to
+  // them (audio reference + per-line timing) without speech of its own, and the lines stay a
+  // separate track that can be moved or re-voiced without a new video.
+  // Native speech is the default every time the studio opens: the dub mode is an experiment chosen
+  // per visit, never remembered (a remembered "dub" silently made every later shot a dub).
+  const [speech, setSpeech] = useState<SpeechMode>("native");
+  useEffect(() => {
+    try { localStorage.removeItem(SPEECH_MODE_KEY); } catch { /* storage unavailable */ }
+  }, []);
   const [length, setLength] = useState(0);
   // The typed length a chip was clicked over: that chip wins until the typed length changes.
   const [lengthFor, setLengthFor] = useState<number | null>(null);
@@ -857,23 +863,22 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const sv = videoOf(sh);
               // With generated dialogue clips, the player plays the clip without dialogue and the lines on top.
               const url = sv?.status === "succeeded" ? (sv.rawUrl && sv.lines.length ? sv.rawUrl : sv.url) : null;
-              // The clip's own audio is muted under dubbed lines (the model may still speak them).
-              return { url, start: starts[k], seconds: shotLength(sh), trimIn: sh.trimIn ?? 0, muted: !!(sv?.rawUrl && sv.lines.length) };
+              // The clip's own audio is muted under dubbed lines (the model may still speak them), unless
+              // it is the scene's ambience with the model's speech already turned down (separate dub).
+              return { url, start: starts[k], seconds: shotLength(sh), trimIn: sh.trimIn ?? 0, muted: !!(sv?.rawUrl && sv.lines.length && !sv.ambience) };
             });
             // Where a shot's dialogue lines are now (seconds from the clip start): moved, generated or estimated.
             const linesOf = (sh: ShotDraft) => {
               const sv = videoOf(sh);
               if (sv?.status === "succeeded" && sv.lines.length) {
                 const moved = sh.lineAt?.length === sv.lines.length ? sh.lineAt : null;
-                return sv.lines.map((l, j) => ({ speaker: elName(l.speakerId) ?? "?", text: l.text, at: moved ? moved[j] : l.at, seconds: l.seconds, real: true, url: l.url }));
+                return sv.lines.map((l, j) => ({ speaker: elName(l.speakerId) ?? "?", text: l.text, at: moved ? moved[j] : l.at, seconds: l.seconds, real: true, url: l.url, idx: j, auto: false }));
               }
-              let at = 0.4;
-              return sh.dialogue.filter((l) => l.line.trim()).map((l) => {
-                const seconds = Math.max(0.8, l.line.length / 12);
-                const out = { speaker: elName(l.speakerId) ?? "?", text: l.line, at, seconds, real: false, url: "" };
-                at += seconds + 0.25;
-                return out;
-              });
+              // Not generated yet: where the server will place each line (its planned start or the estimate).
+              const plan = lineSchedule(sh.dialogue, sh.cuts, sh.seconds, elName);
+              return sh.dialogue.flatMap((l, idx) => l.line.trim()
+                ? [{ speaker: elName(l.speakerId) ?? "?", text: l.line, at: plan[idx].at, seconds: plan[idx].seconds, real: false, url: "", idx, auto: plan[idx].auto }]
+                : []);
             };
             // The generated lines on the film timeline, cut to their shot's trimmed span.
             const placed: PlacedLine[] = shots.flatMap((sh, k) => linesOf(sh).filter((l) => l.real).flatMap((l, j) => {
@@ -1055,11 +1060,32 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <label className={x.field}><span>ตำแหน่งและท่าทาง (blocking) · ใช้ต่อทุกช็อตในฉาก กันซ้ายขวาสลับ นั่ง/ยืนไม่ต่อเนื่อง</span>
                         <textarea maxLength={600} disabled={lockedByVideo} value={shown(s.blocking)} placeholder="เช่น @มิว: screen-left, seated at her desk, facing right; @บอส: screen-right, standing, facing left" onChange={(e) => edit(i, { blocking: e.target.value })} />
                       </label>
-                      {(s.cuts?.length ?? 0) > 0 && (
-                        <div className={x.field}><span>ช็อตย่อยในคลิปนี้ ({s.cuts!.length}) · โมเดลตัดภาพระหว่างช็อตย่อยเองในคลิปเดียว</span>
+                      {(s.cuts?.length ?? 0) > 0 && (() => {
+                        const { spans, timed } = filmCutSpans(s.cuts!, s.seconds);
+                        const angles = filmHardCuts(s.cuts);
+                        const secs = (v: number) => `${Math.round(v * 2) / 2}`;
+                        // Moving a segment's end moves the next segment's start with it.
+                        const setEnd = (k: number, to: number) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, to } : j === k + 1 ? { ...o, from: to } : o) });
+                        return (
+                        <div className={x.field}><span>{angles === 1 ? `ไทม์ไลน์ในช็อตนี้ (${s.cuts!.length} จังหวะ) · กล้องเดียวต่อเนื่อง ไม่ตัดภาพ` : `ไทม์ไลน์ในช็อตนี้ (${s.cuts!.length} ช่วง · ${angles} มุมกล้อง) · โมเดลตัดภาพระหว่างมุมเองในคลิปเดียว`}</span>
                           {s.cuts!.map((c, k) => (
                             <div key={k} className={x.cutRow}>
-                              <b aria-hidden title={`ประมาณ ${clock(Math.floor((k * s.seconds) / s.cuts!.length))}–${clock(Math.ceil(((k + 1) * s.seconds) / s.cuts!.length))} ในคลิป`}>{k + 1}</b>
+                              <b aria-hidden title={`${timed ? "" : "ประมาณ "}${clock(Math.floor(spans[k][0]))}–${clock(Math.ceil(spans[k][1]))} ในคลิป`}>{k + 1}</b>
+                              <div className={x.cutMeta}>
+                                <small>{timed ? "" : "ประมาณ "}วินาที {secs(spans[k][0])}–{secs(spans[k][1])}</small>
+                                {timed && k < s.cuts!.length - 1 && (
+                                  <label><small>จบที่วินาที</small>
+                                    <input type="number" step={0.5} min={spans[k][0] + 0.5} max={spans[k + 1][1] - 0.5} disabled={lockedByVideo} value={c.to ?? 0} aria-label={`วินาทีที่ช่วง ${k + 1} จบ`}
+                                      onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v) && v >= spans[k][0] + 0.5 && v <= spans[k + 1][1] - 0.5) setEnd(k, v); }} />
+                                  </label>
+                                )}
+                                {k > 0 && (
+                                  <label>
+                                    <input type="checkbox" disabled={lockedByVideo} checked={!!c.same} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, same: e.target.checked } : o) })} />
+                                    <small>{c.same ? "กล้องเดิม ไม่ตัดภาพ" : "ตัดไปมุมใหม่"}</small>
+                                  </label>
+                                )}
+                              </div>
                               <label><small>กล้อง</small>
                                 <textarea maxLength={200} rows={1} disabled={lockedByVideo} value={shown(c.camera)} aria-label={`กล้องช็อตย่อย ${k + 1}`} onChange={(e) => edit(i, { cuts: s.cuts!.map((o, j) => j === k ? { ...o, camera: e.target.value } : o) })} />
                               </label>
@@ -1069,7 +1095,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                             </div>
                           ))}
                         </div>
-                      )}
+                        );
+                      })()}
                     </section>
 
                     <section className={x.block} hidden={inspTab !== "shot"}>
@@ -1113,11 +1140,42 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                               {LINE_EMOTIONS.map((em) => <option key={em} value={em}>{em}</option>)}
                             </select>
                             <input aria-label="น้ำเสียง" maxLength={120} disabled={lockedByVideo} value={shown(l.delivery)} placeholder="น้ำเสียง เช่น หอบ ตื่นตระหนก" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, delivery: e.target.value } : o)) })} />
+                            <label className={x.lineAt} title="วินาทีที่เริ่มพูดในช็อต · เสียงพากย์จะวางตรงนี้และภาพจะขยับปากตามเวลานี้ · ว่าง = ให้ระบบวางต่อจากบรรทัดก่อน">
+                              <small>พูดที่</small>
+                              <input type="number" step={0.1} min={0} max={s.seconds} disabled={lockedByVideo} value={l.at ? l.at : ""} placeholder={`อัตโนมัติ ~${lineSchedule(s.dialogue, s.cuts, s.seconds, (id) => ep.elements.find((e) => e.id === id)?.name)[k]?.at ?? 0.4}`} aria-label="วินาทีที่เริ่มพูด"
+                                onChange={(e) => { const v = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 10) / 10; if (Number.isFinite(v)) edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, at: Math.min(Math.max(0, v), s.seconds) } : o)) }); }} />
+                              <small>วิ</small>
+                            </label>
                             <button type="button" className={x.icon} aria-label="ลบบทพูด" disabled={lockedByVideo} onClick={() => edit(i, { dialogue: s.dialogue.filter((_, m) => m !== k) })}><X size={14} /></button>
                           </div>
                           <textarea aria-label="บทพูด" maxLength={300} disabled={lockedByVideo} value={l.line} placeholder="ท่านขุน! ข้าศึกมากันเต็มทุ่งแล้ว!" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, line: e.target.value } : o)) })} />
                         </div>
                       ))}
+                      {(() => {
+                        // A separate dub track: its lines can be moved in the clip without a new video.
+                        const sv = s.id ? ep.shots.find((o) => o.id === s.id)?.video ?? null : null;
+                        if (!sv || sv.status !== "succeeded" || !sv.lines.length || sv.speech === "native") return null;
+                        const at = s.lineAt?.length === sv.lines.length ? s.lineAt : sv.lines.map((l) => l.at);
+                        const move = (k: number, v: number) => {
+                          const max = Math.max(0, s.seconds - 0.2);
+                          const next = at.map((a, j) => (j === k ? Math.round(Math.min(max, Math.max(0, v)) * 10) / 10 : a));
+                          edit(i, { lineAt: next });
+                        };
+                        return (
+                          <div className={x.field}><span>ตำแหน่งเสียงพากย์ในคลิป · ขยับได้โดยไม่ต้องสร้างวิดีโอใหม่</span>
+                            {sv.lines.map((l, k) => (
+                              <div key={k} className={x.lineTime}>
+                                <small>{elName(l.speakerId) ?? "?"}: {l.text.length > 28 ? `${l.text.slice(0, 28)}…` : l.text}</small>
+                                <button type="button" className={x.icon} aria-label={`เลื่อนบรรทัด ${k + 1} เร็วขึ้น 0.1 วินาที`} onClick={() => move(k, at[k] - 0.1)}>−</button>
+                                <input type="number" step={0.1} min={0} max={s.seconds} value={at[k]} aria-label={`บรรทัด ${k + 1} เริ่มที่วินาที`} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) move(k, v); }} />
+                                <button type="button" className={x.icon} aria-label={`เลื่อนบรรทัด ${k + 1} ช้าลง 0.1 วินาที`} onClick={() => move(k, at[k] + 0.1)}>+</button>
+                                <small>ยาว {l.seconds.toFixed(1)} วิ</small>
+                              </div>
+                            ))}
+                            {s.lineAt?.length ? <button type="button" className={x.addLine} onClick={() => edit(i, { lineAt: [] })}>กลับตำแหน่งเดิม</button> : null}
+                          </div>
+                        );
+                      })()}
                       <button type="button" className={x.addLine} disabled={lockedByVideo || speakers.length === 0 || s.dialogue.length >= 6} onClick={() => edit(i, { dialogue: [...s.dialogue, { speakerId: speakers[0]?.id ?? "", line: "", delivery: "" }] })}>
                         <Plus size={14} /> {speakers.length === 0 ? "เลือกตัวละครในช็อตก่อนเพิ่มบทพูด" : "เพิ่มบทพูด"}
                       </button>
@@ -1125,7 +1183,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
 
                     <section className={x.block} hidden={inspTab !== "shot"}>
                       <h4>เสียงประกอบ</h4>
-                      {s.dialogue.length > 0 && <p className={x.hint}>ช็อตที่มีบทพูดสร้างวิดีโอแบบไม่มีเสียงจากโมเดล เพื่อไม่ให้เสียงพูดซ้อนกับเสียงพากย์ของตัวละคร จึงจะไม่มีเสียงประกอบนี้ในคลิป</p>}
+                      {s.dialogue.length > 0 && <p className={x.hint}>{speech === "dub" ? "โหมดเสียงพากย์แยก: โมเดลสร้างเสียงประกอบนี้ (บรรยากาศและเอฟเฟกต์) ตามเดิม แต่ไม่สร้างเสียงพูดและเพลง เสียงพากย์วางแยกเป็นอีกแทร็ก" : "ช็อตที่มีบทพูดสร้างวิดีโอแบบไม่มีเสียงจากโมเดล เพื่อไม่ให้เสียงพูดซ้อนกับเสียงพากย์ของตัวละคร จึงจะไม่มีเสียงประกอบนี้ในคลิป"}</p>}
                       <label className={x.field}>
                         <textarea aria-label="เสียงประกอบ" maxLength={600} disabled={lockedByVideo} value={shown(s.audio)} placeholder="เช่น เสียงฝีเท้าบนไม้ เสียงหอบ กลองศึกไกล ๆ" onChange={(e) => edit(i, { audio: e.target.value })} />
                       </label>
@@ -1267,6 +1325,10 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         <button type="button" role="radio" aria-checked={newKind === "draft"} disabled={!draftOn} title={draftOn ? `ดูตัวอย่าง 480p ก่อน ${ep.draftPointsPer5s} แต้ม / 5 วิ ชอบแล้วค่อยทำตัวเต็ม 1080p` : ep.resolution !== "1080p" ? "draft ใช้ได้เฉพาะเรื่อง 1080p (เปลี่ยนในตั้งค่าเรื่อง)" : "โมเดลนี้ไม่มีโหมด draft"} onClick={() => setQuality("draft")}>Draft 480p</button>
                         <button type="button" role="radio" aria-checked={newKind === "full"} title={`${ep.videoPointsPer5s} แต้ม / 5 วิ`} onClick={() => setQuality("full")}>ตัวเต็ม {ep.resolution}</button>
                       </div>
+                      <div className={x.quality} role="radiogroup" aria-label="เสียงพูดในช็อต">
+                        <button type="button" role="radio" aria-checked={speech === "native"} title="โมเดลวิดีโอพูดเองจากตัวอย่างเสียง ปากตรงกว่า แต่เสียงอาจไม่เหมือนตัวละคร ไทยอาจเพี้ยน และแก้เสียงต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("native")}>โมเดลพูดเอง</button>
+                        <button type="button" role="radio" aria-checked={speech === "dub"} title="ใช้เสียงที่ผูกกับตัวละครพูดบทไทยตรงตัว ภาพทำปากตามเสียง เสียงแยกเป็นอีกแทร็ก ขยับตำแหน่งหรือเปลี่ยนเสียงได้โดยไม่ต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("dub")}>เสียงพากย์แยก (ทดลอง)</button>
+                      </div>
                       <span className={f.muted}>{rate(newKind)} แต้ม / 5 วิ · คงเหลือ {ep.balance}</span>
                       {ep.resolution !== "1080p" && <span className={f.muted}>เรื่องนี้ตั้งไว้ {ep.resolution} จึงสร้างตัวเต็มตรงๆ · draft ใช้ได้เฉพาะเรื่อง 1080p</span>}
                   </div>
@@ -1281,13 +1343,38 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                 <div className={x.timelineDock}>
                   <input ref={musicInput} type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,.mp3,.wav,.m4a" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) uploadMusic(file); }} />
                   <FilmTimeline
+                    lines={shots.flatMap((sh, k) => {
+                      const sv = videoOf(sh);
+                      if (sv?.speech === "native" && sv.status === "succeeded") return [];
+                      // Generated lines, or (before a dubbed clip exists) the planned ones, dashed.
+                      const ls = linesOf(sh);
+                      const real = ls.some((l) => l.real);
+                      return ls.map((l, j) => ({
+                        key: `${sh.id ?? k}-${j}${real ? "" : "-plan"}`, shot: k, line: real ? j : l.idx, at: l.at, clipStart: starts[k] - (sh.trimIn ?? 0), seconds: l.seconds,
+                        max: Math.max(0, Math.round((sh.seconds - l.seconds) * 10) / 10), speaker: l.speaker, text: l.text,
+                        planned: !real, auto: l.auto,
+                      }));
+                    })}
+                    onMoveLine={(k, j, at, planned) => {
+                      setPlaying(false);
+                      const sh = shots[k];
+                      if (planned) {
+                        // A planned line: its start is part of the shot (the next video is made to it).
+                        edit(k, { dialogue: sh.dialogue.map((o, m) => (m === j ? { ...o, at } : o)) });
+                        return;
+                      }
+                      const sv = videoOf(sh);
+                      if (!sv?.lines.length) return;
+                      const cur = sh.lineAt?.length === sv.lines.length ? sh.lineAt : sv.lines.map((l) => l.at);
+                      edit(k, { lineAt: cur.map((a, m) => (m === j ? at : a)) });
+                    }}
                     shots={shots.map((sh, k) => {
                       const sc = scenes.findIndex((g) => g.includes(k));
                       return {
                         key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue",
                         state: stateOf(sh), label: `ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1} · ${sh.seconds} วินาที · ${STATE_LABEL[stateOf(sh)]}`, thumb: thumbOf(sh),
-                        audio: shown(sh.audio), silent: sh.dialogue.length > 0,
-                        cuts: sh.cuts?.length ?? 0, targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
+                        audio: shown(sh.audio), silent: sh.dialogue.length > 0 && !videoOf(sh)?.ambience && !(speech === "dub" && !videoOf(sh)),
+                        cuts: filmHardCuts(sh.cuts), cutAt: filmCutTimes(sh.cuts, sh.seconds), targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
                       };
                     })}
                     scenes={scenes.map((g) => ({ start: starts[g[0]], seconds: g.reduce((n, k) => n + shotLength(shots[k]), 0), title: shots[g[0]].locationId ? `#${elName(shots[g[0]].locationId) ?? ""}` : "", first: g[0], targeted: !!sendTarget && scope === "scene" && g.some((k) => shots[k].id === sendTarget) }))}

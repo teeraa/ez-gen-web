@@ -1,8 +1,14 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
-import { endSession, safeRedirectPath, startSession } from "@/lib/auth/session";
+import {
+  endSession,
+  safeRedirectPath,
+  SESSION_COOKIE,
+  startSession,
+} from "@/lib/auth/session";
 import { clientIPHeader } from "@/lib/client-ip";
 
 export interface AuthFormState {
@@ -87,6 +93,60 @@ export async function signUpAction(
 export async function signOutAction(): Promise<void> {
   await endSession();
   redirect("/signin");
+}
+
+export interface ChangePasswordState {
+  error?: string;
+  success?: boolean;
+  fieldErrors?: Partial<Record<"current" | "password" | "confirm", string>>;
+}
+
+export async function changePasswordAction(
+  _prev: ChangePasswordState,
+  formData: FormData,
+): Promise<ChangePasswordState> {
+  const current = text(formData, "current");
+  const password = text(formData, "password");
+  const confirm = text(formData, "confirm");
+  const bytes = (value: string) => new TextEncoder().encode(value).length;
+
+  const fieldErrors: ChangePasswordState["fieldErrors"] = {};
+  if (!current) fieldErrors.current = "กรุณากรอกรหัสผ่านปัจจุบัน";
+  if (bytes(password) < 10 || bytes(password) > 72)
+    fieldErrors.password = "รหัสผ่านต้องมีขนาด 10–72 ไบต์";
+  else if (password === current)
+    fieldErrors.password = "รหัสผ่านใหม่ต้องไม่ซ้ำกับรหัสผ่านเดิม";
+  if (confirm !== password) fieldErrors.confirm = "รหัสผ่านไม่ตรงกัน";
+  if (Object.keys(fieldErrors).length > 0) return { fieldErrors };
+
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return { error: "เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่" };
+
+  try {
+    const response = await fetch(
+      `${process.env.API_URL ?? "http://localhost:8080"}/api/v1/auth/change-password`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          currentPassword: current,
+          newPassword: password,
+        }),
+        cache: "no-store",
+      },
+    );
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      return { error: payload?.message ?? "เปลี่ยนรหัสผ่านไม่สำเร็จ" };
+    }
+  } catch {
+    return { error: "เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองอีกครั้ง" };
+  }
+
+  return { success: true };
 }
 
 async function authenticate(

@@ -366,7 +366,11 @@ The additive production contract in the sibling API repository,
 `docs/engineering/video-production-api-contract.md`, governs projects, scene versions,
 library references, capabilities and persisted editing/export. Current auth uses backend
 `/api/v1/auth/login`, `/register` and `/me` with an httpOnly session cookie; the historical
-mock-auth note above is superseded.
+mock-auth note above is superseded. `POST /api/v1/auth/change-password` (JWT required)
+takes `{currentPassword,newPassword}` (both 10–72 bytes); the settings page calls it through
+a server action that reads the session cookie and sends the Bearer header. It returns 200 on
+success, 400 on validation failure or an unchanged password, 401 when the current password is
+wrong, and 429 when rate limited. Existing sessions remain valid until the token expires.
 
 `PUT /dna/scenes/:id/select-output/:jobId` returns `{sceneId, selectedJobId}`,
 not a full scene. The production client merges the selected job into its existing scene

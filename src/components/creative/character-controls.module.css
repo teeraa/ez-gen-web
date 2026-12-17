@@ -3,7 +3,7 @@
   display: grid;
   gap: 20px;
   min-width: 0;
-  margin: 8px 0 24px;
+  margin: 0 0 24px;
 }
 .tagGroup {
   border: 0;
@@ -76,7 +76,7 @@
   line-height: 1.8;
 }
 
-.reference { display: grid; gap: 12px; margin: 0 0 24px; min-width: 0; }
+.reference { display: grid; gap: 12px; margin: 0; min-width: 0; }
 .referenceHeader { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 .referenceHint { color: var(--text-secondary, light-dark(#515154, #b4b4b8)); font-size: 12px; line-height: 1.8; margin: 0; }
 .referenceCard { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--hairline, light-dark(#d2d2d7, #3e3e42)); border-radius: 16px; background: light-dark(rgba(255,255,255,.82), rgb(25 25 26 / 0.82)); min-width: 0; }
@@ -89,4 +89,12 @@
 
 .categoryModes button {
   min-height: 44px;
+}
+
+/* The subject hint sits inside its fieldset, under the chips (formatHelp pulls up into the grid gap). */
+.subjectHelp {
+  margin: 8px 0 0;
+  color: light-dark(#515154, #b4b4b8);
+  font-size: 12px;
+  line-height: 1.6;
 }

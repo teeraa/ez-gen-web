@@ -25,7 +25,8 @@ export interface FilmElement extends FilmFailure {
 }
 
 /** emotion: a Voice-menu emotion for this line; "" uses the speaker's voice setting. */
-export interface FilmLine { speakerId: string; line: string; delivery: string; emotion?: string }
+/** at: planned start in seconds from the clip start (0 or missing = placed automatically). */
+export interface FilmLine { speakerId: string; line: string; delivery: string; emotion?: string; at?: number }
 
 /** Emotions a line can be spoken with (same list as the Voice menu). */
 export const LINE_EMOTIONS = ["ปกติ", "ตื่นเต้น", "อบอุ่น", "จริงจัง", "เศร้า", "กระซิบ", "ตะโกน", "โกรธ", "หวาดกลัว"] as const;
@@ -41,6 +42,8 @@ export interface FilmShotVideo extends FilmFailure {
   voice: VoiceState; voiceMessage: string | null;
   /** The clip without dialogue, and the generated dialogue lines (at = seconds from the clip start). */
   rawUrl: string | null; lines: FilmDubLine[];
+  /** The raw clip's audio is scene ambience to play under the lines (its speech already turned down). */
+  ambience?: boolean;
   /** Edit mode: the latest edit's instruction, why the last edit failed (the clip was kept), whether
    *  the clip can be edited now and what one edit costs. The edited clip replaces the shot's clip. */
   edit?: string; editFailed?: string | null; canEdit?: boolean; editPoints?: number;
@@ -52,7 +55,35 @@ export interface FilmDubLine { speakerId: string; text: string; url: string; sec
 export type VoiceState = "" | "current" | "outdated" | "updating" | "failed" | "legacy" | "overlap";
 
 /** One shot inside a multi-shot clip: the video model cuts between them inside the one clip. */
-export interface FilmCut { camera: string; action: string }
+/**
+ * One segment of a shot's timeline: a hard cut to a new angle inside one clip, or (same) a timed
+ * beat of the previous segment's camera. from/to are seconds into the clip; both 0 = untimed.
+ */
+export interface FilmCut { camera: string; action: string; from?: number; to?: number; same?: boolean }
+
+/** Camera setups in a shot's timeline: the first segment and every hard cut. */
+export function filmHardCuts(cuts?: FilmCut[]): number {
+  return (cuts ?? []).filter((c, k) => k === 0 || !c.same).length;
+}
+
+/** Each segment's [start, end] in the clip: its own times when they form a gapless timeline, otherwise an even split. */
+export function filmCutSpans(cuts: FilmCut[], seconds: number): { spans: [number, number][]; timed: boolean } {
+  let at = 0;
+  const timed = cuts.length > 0 && cuts.every((c) => {
+    const ok = Math.abs((c.from ?? 0) - at) < 0.01 && (c.to ?? 0) - (c.from ?? 0) >= 0.5;
+    at = c.to ?? 0;
+    return ok;
+  });
+  if (timed) return { spans: cuts.map((c) => [c.from ?? 0, c.to ?? 0]), timed };
+  return { spans: cuts.map((_, k) => [(k * seconds) / cuts.length, ((k + 1) * seconds) / cuts.length]), timed };
+}
+
+/** Seconds into the clip where the picture hard-cuts to a new angle. */
+export function filmCutTimes(cuts: FilmCut[] | undefined, seconds: number): number[] {
+  if (!cuts?.length) return [];
+  const { spans } = filmCutSpans(cuts, seconds);
+  return cuts.flatMap((c, k) => (k > 0 && !c.same ? [spans[k][0]] : []));
+}
 
 export interface FilmShot {
   id: string; index: number; seconds: number; start: number; transition: FilmTransition;
@@ -166,7 +197,7 @@ export function promptSeconds(text: string): number | null {
 export const ELEMENT_EDIT_PATTERN = /ตัวละคร|สถานที่|ของสำคัญ|องค์ประกอบ|พร็อพ|\b(characters?|locations?|props?|elements?)\b/i;
 
 /** A message that edits the whole episode (mirrors filmWholePattern on the server). */
-export const WHOLE_EPISODE_PATTERN = /ทุก\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|ทั้ง\s*(เรื่อง|ตอน|หมด|คลิป|วิดีโอ|หนัง)|\b(all|every|each)\s+(the\s+)?(scenes?|shots?)\b|\b(whole|entire)\s+(film|episode|video|movie|story|trailer)\b|(ความยาว|ยาว|length|long).{0,30}?[0-9๐-๙]+\s*(นาที|วินาที|minutes?|mins?|seconds?|secs?)/i;
+export const WHOLE_EPISODE_PATTERN = /ทุก\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|ทั้ง\s*(เรื่อง|ตอน|หมด|คลิป|วิดีโอ|หนัง)|\b(all|every|each)\s+(the\s+)?(scenes?|shots?)\b|\b(whole|entire)\s+(film|episode|video|movie|story|trailer)\b|(ความยาว|ยาว|length|long).{0,30}?[0-9๐-๙]+\s*(นาที|วินาที|minutes?|mins?|seconds?|secs?)|(เหลือ|รวม|เป็น|ลด|เพิ่ม|แบ่ง|แตก|ตัด|จำนวน)\S{0,6}\s*([0-9๐-๙]+|หนึ่ง|สอง|สาม|สี่|ห้า)\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)ละ\s*([0-9๐-๙]+|หนึ่ง|สอง|สาม|ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|\b(into|to|only|just)\s+[0-9]+\s+(scenes?|shots?)\b|\b(per|each)\s+(scene|shot)\b/i;
 
 /** "ฉาก N · ช็อต M" (or "ฉาก N" for a whole scene) of the shot at an index. */
 export function positionLabel(shots: { transition: string }[], index: number, scope: PlanScope = "shot"): string {
@@ -217,6 +248,8 @@ const json = (method: string, body: unknown): RequestInit => ({ method, body: JS
 export type VideoKind = "draft" | "full" | "finalize";
 /** How dubbed dialogue is made: "native" (spoken by the video model, lips match) or "dub" (mixed over the clip). */
 export type SpeechMode = "native" | "dub";
+/** Where the studio remembers the chosen speech mode. */
+export const SPEECH_MODE_KEY = "film.speechMode";
 
 function normalize(e: FilmEpisode): FilmEpisode {
   return { ...e, draftPointsPer5s: e.draftPointsPer5s ?? 0, messages: (e.messages ?? []).map((m) => ({ ...m, target: m.target ?? "" })), story: e.story ?? null, plan: e.plan ? { ...e.plan, target: e.plan.target ?? "" } : null, pending: e.pending ? { ...e.pending, deletes: e.pending.deletes ?? [], outdated: e.pending.outdated ?? [], voices: e.pending.voices ?? [] } : null, planAvailable: e.planAvailable ?? false, export: e.export ?? null, exportAvailable: e.exportAvailable ?? false, redubShots: e.redubShots ?? 0, redubPoints: e.redubPoints ?? 0, redubAvailable: e.redubAvailable ?? false, music: e.music ? { ...e.music, start: e.music.start ?? 0, trimIn: e.music.trimIn ?? 0, length: e.music.length ?? 0 } : null, shots: (e.shots ?? []).map((sh) => ({ ...sh, blocking: sh.blocking ?? "", cuts: sh.cuts ?? [], trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, lineAt: sh.lineAt ?? [], video: sh.video ? { ...sh.video, voice: sh.video.voice ?? "", voiceMessage: sh.video.voiceMessage ?? null, rawUrl: sh.video.rawUrl ?? null, lines: sh.video.lines ?? [] } : null })), skills: e.skills ?? [], skillsAvailable: e.skillsAvailable ?? false, planPoints: e.planPoints ?? 0, targetSeconds: e.targetSeconds ?? 0, elements: (e.elements ?? []).map((el) => ({ ...el, syntheticUrl: el.syntheticUrl ?? null })) };
@@ -301,4 +334,32 @@ export function toDraft(s: FilmShot): ShotDraft {
 export function missingElements(d: ShotDraft, elements: FilmElement[]): FilmElement[] {
   const ids = [...d.characterIds, ...(d.locationId ? [d.locationId] : []), ...d.propIds];
   return elements.filter((e) => ids.includes(e.id) && !e.prepared);
+}
+
+/**
+ * When each dialogue line will be spoken (seconds from the clip start), placed the way the server
+ * places it (filmPlanLineStarts / filmVoiceLines): its planned start; else a moment into the first
+ * timeline segment (after the previous line's) whose action names "@speaker"; else right after
+ * the previous line at about 8 Thai characters a second. auto marks a start the line does not set.
+ */
+export function lineSchedule(dialogue: FilmLine[], cuts: FilmCut[] | undefined, seconds: number, nameOf: (id: string) => string | undefined): { at: number; seconds: number; auto: boolean }[] {
+  const { spans, timed } = filmCutSpans(cuts ?? [], seconds);
+  let end = 0, seg = 0;
+  return dialogue.map((l) => {
+    const length = Math.max(0.8, [...l.line.trim()].length / 8);
+    let at = l.at && l.at > 0 ? l.at : 0;
+    const auto = at <= 0;
+    if (auto) {
+      at = Math.max(0.4, end + 0.25);
+      const name = nameOf(l.speakerId);
+      if (timed && name) {
+        for (let k = seg; k < (cuts ?? []).length; k++) {
+          if (cuts![k].action.includes(`@${name}`)) { at = Math.max(spans[k][0] + 0.4, end + 0.2); seg = k + 1; break; }
+        }
+      }
+      at = Math.round(Math.min(at, Math.max(0.1, seconds - 0.5)) * 10) / 10;
+    }
+    end = at + length;
+    return { at, seconds: length, auto };
+  });
 }

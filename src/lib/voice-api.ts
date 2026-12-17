@@ -5,6 +5,8 @@ export interface VoicePreset { id: string; name: string; description: string; co
 export interface VoiceCapabilities {
   available: boolean; model: string; maxChars: number; voices: VoicePreset[]; emotions: string[];
   maxProfiles: number; referenceAvailable: boolean; referenceMinSeconds: number; referenceMaxSeconds: number; referenceMaxBytes: number;
+  /** Music (เพลงประกอบ) and sound effects (เอฟเฟกต์เสียง); older servers omit these. */
+  soundAvailable?: boolean; soundMaxChars?: number; soundMaxSeconds?: number; musicGenres?: string[]; musicMoods?: string[];
 }
 /** One of the user's own voices: a recorded/uploaded clip ("reference") or a written description ("design"). */
 export interface VoiceProfile {
@@ -20,6 +22,15 @@ export interface VoiceGeneration {
 }
 export interface VoiceGenerationList { items: VoiceGeneration[]; total: number; page: number; limit: number }
 export interface VoiceGenerateBody { requestId: string; text: string; voiceId: string; emotion: string; speed: number; pitch: number }
+
+export type SoundKind = "music" | "sfx";
+/** A saved music track or sound effect; audioUrl/downloadUrl are signed and expire at expiresAt. */
+export interface SoundGeneration {
+  id: string; kind: SoundKind; prompt: string; genre: string; mood: string; targetSeconds: number;
+  duration: number; sizeBytes: number; audioUrl: string; downloadUrl: string; expiresAt: string | null; createdAt: string;
+}
+export interface SoundGenerationList { items: SoundGeneration[]; total: number; page: number; limit: number }
+export interface SoundGenerateBody { requestId: string; kind: SoundKind; prompt: string; genre: string; mood: string; seconds: number }
 
 /** Voice bound to a character (library asset or film element); name/kind are snapshots from when it was chosen. */
 export interface CharacterVoice {
@@ -65,6 +76,10 @@ export const voiceApi = {
   /** Reuse requestId when retrying the same submission so a lost response is not paid for twice. */
   generate: (body: VoiceGenerateBody) => request<VoiceGeneration>("/generations", "POST", body),
   remove: (id: string) => request<{ id: string; deleted: boolean }>(`/generations/${encodeURIComponent(id)}`, "DELETE"),
+  sounds: (kind: SoundKind, page = 1, signal?: AbortSignal) => request<SoundGenerationList>(`/sounds?kind=${kind}&page=${page}&limit=20`, "GET", undefined, signal),
+  /** Reuse requestId when retrying the same submission so a lost response is not paid for twice. */
+  generateSound: (body: SoundGenerateBody) => request<SoundGeneration>("/sounds", "POST", body),
+  removeSound: (id: string) => request<{ id: string; deleted: boolean }>(`/sounds/${encodeURIComponent(id)}`, "DELETE"),
   profiles: (signal?: AbortSignal) => request<{ items: VoiceProfile[] }>("/profiles", "GET", undefined, signal),
   createDesign: (name: string, description: string) => request<VoiceProfile>("/profiles/design", "POST", { name, description }),
   /** consent: the user confirmed the voice is theirs or used with the owner's permission. */

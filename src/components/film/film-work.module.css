@@ -1745,7 +1745,7 @@
   border-top: 0;
 }
 .cutRow b {
-  grid-row: span 2;
+  grid-row: span 3;
   display: grid;
   place-items: center;
   width: 22px;
@@ -1765,6 +1765,22 @@
 .cutRow small {
   color: var(--f-muted);
   font-size: 11px;
+}
+.cutMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.cutMeta label {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+}
+.cutMeta input[type="number"] {
+  width: 64px;
+  padding: 2px 6px;
 }
 .cutRow textarea {
   min-height: 0;
@@ -2843,3 +2859,85 @@
 .shotWho small[data-tone="ok"] { color: var(--f-ok); }
 .editState[data-tone="warn"] { background: var(--f-warn-bg); color: var(--f-warn); }
 .editState .link { padding: 0; border: 0; background: none; color: var(--f-primary); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+
+/* A dubbed line's start in its clip: speaker and text, nudge buttons and the exact second. */
+.lineTime {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 64px auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+.lineTime small:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lineTime input {
+  width: 64px;
+  padding: 2px 6px;
+}
+
+/* Voice lane: every generated dialogue line as a block that drags along its clip. */
+.tl {
+  --tl-rows: 26px 28px 64px 30px 28px 30px;
+}
+.tlVoice {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  padding: 0 6px;
+  border: 1px solid color-mix(in srgb, var(--f-primary) 45%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--f-primary) 16%, var(--f-card));
+  color: var(--f-text);
+  font-size: 10.5px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tlVoice b {
+  font-weight: 600;
+}
+.tlVoice[data-selected] {
+  border-color: var(--f-primary);
+}
+.tlVoice[data-moving] {
+  z-index: 5;
+  overflow: visible;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+.tlVoiceAt {
+  position: absolute;
+  bottom: calc(100% + 2px);
+  left: 0;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--f-text);
+  color: var(--f-card);
+  font-size: 10px;
+}
+
+/* A line's planned start, beside its speaker and emotion. */
+.lineAt {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.lineAt input {
+  width: 64px;
+  padding: 2px 6px;
+}
+.lineAt small {
+  color: var(--f-muted);
+  font-size: 11px;
+}
+.tlVoice[data-planned] {
+  border-style: dashed;
+  background: color-mix(in srgb, var(--f-primary) 6%, var(--f-card));
+  color: var(--f-muted);
+}
