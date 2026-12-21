@@ -402,7 +402,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const voiceBanner = (ep.redubShots > 0 || legacyClips > 0) && (
     <div className={x.voiceBanner}>
       {ep.redubShots > 0 && (
-        <p><Mic size={14} aria-hidden /> <span>เสียงตัวละครเปลี่ยนแล้ว มี {ep.redubShots} คลิปที่ยังใช้เสียงเดิม</span>
+        <p><Mic size={14} aria-hidden /> <span>เสียงหรือบทพูดเปลี่ยนแล้ว มี {ep.redubShots} คลิปที่ยังใช้เสียงพากย์เดิม · อัปเดตเฉพาะเสียงได้ ไม่ต้องสร้างวิดีโอใหม่</span>
           <button type="button" className={f.primary} disabled={busy.includes("redub") || dirty || !ep.redubAvailable} title={!ep.redubAvailable ? "ระบบเสียงพากย์ยังไม่พร้อมใช้งาน" : dirty ? "บันทึกช็อตก่อน" : undefined} onClick={() => redubAll(ep)}>
             {busy.includes("redub") ? <LoaderCircle size={14} className={f.spin} /> : <RefreshCw size={14} />} อัปเดตเสียงทุกคลิป · {ep.redubPoints} แต้ม
           </button>
@@ -970,7 +970,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                 ? { tone: "warn", text: "เสียงพากย์ซ้อน ต้องสร้างใหม่", full: "เสียงพากย์ซ้อนกับเสียงพูดจากโมเดลวิดีโอ กรุณาสร้างวิดีโอช็อตนี้ใหม่ (ช็อตที่มีบทพูดจะสร้างแบบไม่มีเสียงจากโมเดลแล้ว)" }
                 : { tone: "warn", text: "แก้หลังสร้างคลิป ต้องสร้างใหม่", full: "ช็อตหรือองค์ประกอบถูกแก้หลังสร้างคลิป" })
               : v?.status === "succeeded" && v.voice === "updating" ? { tone: "muted", text: "กำลังอัปเดตเสียงพากย์…" }
-              : v?.status === "succeeded" && v.voice === "outdated" ? { tone: "warn", text: "ยังใช้เสียงเดิมของตัวละคร" }
+              : v?.status === "succeeded" && v.voice === "outdated" ? { tone: "warn", text: "เสียงพากย์ยังเป็นของเดิม", full: "เสียงตัวละครหรือบทพูดเปลี่ยนหลังสร้างคลิป กด “อัปเดตเสียง” เพื่อพากย์ใหม่ทับคลิปเดิม ไม่ต้องสร้างวิดีโอใหม่ (ปากยังขยับตามจังหวะเดิม บทที่ยาวขึ้นมากอาจไม่ตรงปาก)" }
               : v?.status === "succeeded" && v.voice === "failed" ? { tone: "error", text: "อัปเดตเสียงไม่สำเร็จ", full: v.voiceMessage ?? undefined }
               : v?.status === "succeeded" && v.voice === "legacy" && v.speech !== "native" ? { tone: "warn", text: "คลิปรุ่นเก่า เปลี่ยนเสียงต้องสร้างใหม่", full: "คลิปนี้สร้างก่อนระบบแยกเสียงพากย์ ถ้าเปลี่ยนเสียงตัวละคร ต้องสร้างวิดีโอช็อตนี้ใหม่" }
               : cannot && !lockedByVideo ? { tone: "muted", text: cannot }
