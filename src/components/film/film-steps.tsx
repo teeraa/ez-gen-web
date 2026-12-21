@@ -19,9 +19,6 @@ const STEP: Record<FilmStep, { label: string; icon: LucideIcon }> = {
 const names = (items: FilmElement[]) =>
   items.length <= 3 ? items.map((e) => e.name).join(", ") : `${items.slice(0, 3).map((e) => e.name).join(", ")} และอีก ${items.length - 3}`;
 
-/** Characters that still need a voice. Every character must have one before its shots are made. */
-export const voicelessCharacters = (ep: FilmEpisode) => ep.elements.filter((e) => e.kind === "character" && !e.voice);
-
 /** What still keeps a step from being done; empty means the step is done. */
 export function stepBlockers(ep: FilmEpisode, step: FilmStep): string[] {
   if (step === "story") return ep.story || ep.shots.length > 0 ? [] : ["ยังไม่ได้วางเรื่อง เล่าไอเดียในแชตทางซ้าย"];
@@ -30,8 +27,6 @@ export function stepBlockers(ep: FilmEpisode, step: FilmStep): string[] {
     const out: string[] = [];
     const noImage = ep.elements.filter((e) => !e.prepared);
     if (noImage.length > 0) out.push(`ยังไม่มีภาพที่พร้อมใช้: ${names(noImage)}`);
-    const noVoice = voicelessCharacters(ep);
-    if (noVoice.length > 0) out.push(`ตัวละครยังไม่มีเสียง: ${names(noVoice)}`);
     return out;
   }
   if (ep.shots.length === 0) return ["ยังไม่มีช็อต"];

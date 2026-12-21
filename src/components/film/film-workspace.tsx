@@ -270,8 +270,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const readyClips = ep.shots.filter((s) => s.video?.status === "succeeded").length;
   const title = `ตอนที่ ${ep.episodeNumber ?? "?"}${ep.episodeTitle ? ` · ${ep.episodeTitle}` : ""}`;
   const byKind = (k: ElementKind) => ep.elements.filter((e) => e.kind === k);
-  // Characters in a shot that still need a voice; such shots cannot be made yet.
-  const voiceless = (d: ShotDraft) => ep.elements.filter((e) => e.kind === "character" && !e.voice && d.characterIds.includes(e.id));
 
   const edit = (i: number, patch: Partial<ShotDraft>) => setDrafts(shots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
   // A direction as the user reads it: Thai when the Thai view is on and a rendering exists.
@@ -530,7 +528,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     }
     note(`เริ่มสร้างภาพ ${missingImages.length} รายการ`);
   });
-  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && voiceless(toDraft(s)).length === 0 && !dialogueProblem(s) && refCount(s) <= modelRefLimit(videoModel));
+  const readyShots = ep.shots.filter((s) => !active(s.video?.status) && (s.video?.status !== "succeeded" || s.video.stale || (newKind === "full" && s.video.draft && !s.video.canFinalize)) && s.action.trim() && missingElements(toDraft(s), ep.elements).length === 0 && !dialogueProblem(s) && refCount(s) <= modelRefLimit(videoModel));
   const bulkVideoCost = readyShots.reduce((n, s) => n + shotCost(newKind, s), 0);
   const videoAll = () => run("bulk-videos", async () => {
     const what = newKind === "draft" ? "draft 480p" : "วิดีโอ";
@@ -557,7 +555,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                 <p>เล่าไอเดียของตอนนี้ได้เลย ผมจะเขียนเรื่องย่อ สร้างตัวละคร สถานที่ ของ และแตกเป็นช็อตพร้อมเวลา กล้อง บทพูด และเสียงให้</p>
                 <ol className={x.steps}>
                   <li data-done={ep.shots.length > 0}>เล่าไอเดียในแชต (หรือเขียนช็อตเองทางขวา)</li>
-                  <li data-done={stepBlockers(ep, "elements").length === 0}>สร้างภาพองค์ประกอบ และเลือกเสียงให้ตัวละครทุกตัว</li>
+                  <li data-done={stepBlockers(ep, "elements").length === 0}>สร้างภาพองค์ประกอบให้ตัวละครทุกตัว (เลือกเสียงพากย์หรือไม่ก็ได้)</li>
                   <li data-done={ep.shots.some((s) => s.video?.status === "succeeded")}>สร้างวิดีโอในสตูดิโอ แล้วรวมเป็นภาพยนตร์</li>
                 </ol>
               </div>
@@ -789,7 +787,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                                   el.voice ? (
                                     <p className={x.voiceTag} title="เสียงของตัวละคร ใช้พากย์บทพูดในทุกช็อต"><Mic size={12} aria-hidden /> {characterVoiceLabel(el.voice)}</p>
                                   ) : (
-                                    <button type="button" className={x.voiceMissing} onClick={() => setEditor({ kind, element: el })}><Mic size={12} aria-hidden /> ยังไม่มีเสียง · เลือกเสียง</button>
+                                    <button type="button" className={x.voiceAdd} onClick={() => setEditor({ kind, element: el })}><Mic size={12} aria-hidden /> เลือกเสียงพากย์ (ไม่บังคับ)</button>
                                   )
                                 )}
                                 {el.imageStatus === "failed" && el.failureMessage && <p className={x.error}>{el.failureMessage}</p>}
@@ -834,13 +832,12 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             const saved = s.id ? ep.shots.find((o) => o.id === s.id) : undefined;
             const v = saved?.video ?? null;
             const missing = missingElements(s, ep.elements);
-            const noVoice = voiceless(s);
             const starts = shots.map((_, k) => shots.slice(0, k).reduce((n, o) => n + shotLength(o), 0));
             const start = starts[i];
             const lockedByVideo = active(v?.status);
             const speakers = ep.elements.filter((e) => s.characterIds.includes(e.id));
             const outOfRange = !!modelInfo && (s.seconds < modelInfo.minSeconds || s.seconds > modelInfo.maxSeconds);
-            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : noVoice.length ? `ตัวละครยังไม่มีเสียง: ${noVoice.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : dialogueProblem(s) ? dialogueProblem(s) : refCount(s) > modelRefLimit(videoModel) ? `ภาพอ้างอิงเกิน ${modelRefLimit(videoModel)} ภาพของโมเดลนี้` : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
+            const cannot = dirty ? "บันทึกช็อตก่อนสร้างวิดีโอ" : !s.id ? "บันทึกช็อตก่อน" : lockedByVideo ? "" : missing.length ? `ยังไม่พร้อม: ${missing.map((m) => m.name).join(", ")}` : !s.action.trim() ? "ใส่สิ่งที่เกิดขึ้นในช็อตก่อน" : dialogueProblem(s) ? dialogueProblem(s) : refCount(s) > modelRefLimit(videoModel) ? `ภาพอ้างอิงเกิน ${modelRefLimit(videoModel)} ภาพของโมเดลนี้` : outOfRange ? `โมเดลนี้รองรับ ${modelInfo?.minSeconds}–${modelInfo?.maxSeconds} วินาที` : "";
             // A scene is a run of shots joined by "angle" or "continue"; a cut starts the next scene.
             const scenes: number[][] = [];
             shots.forEach((sh, k) => { if (k === 0 || sh.transition === "cut") scenes.push([k]); else scenes[scenes.length - 1].push(k); });
@@ -937,7 +934,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               : v?.mode === "edit" && active(v.status) ? { tone: "muted", text: `กำลังแก้ไขคลิป ${v.progress}%`, full: `แก้: ${v.edit ?? ""} · คลิปเดิมยังเล่นได้จนกว่าจะเสร็จ` }
               : v?.status === "succeeded" && v.editFailed ? { tone: "error", text: "แก้ไขคลิปไม่สำเร็จ", full: v.editFailed }
               : missing.length > 0 && !dirty ? { tone: "warn", text: `${names(missing)} ยังไม่มีภาพ`, action: { label: "ไปแก้", go: () => setTab("elements") } }
-              : noVoice.length > 0 && !dirty ? { tone: "warn", text: `${names(noVoice)} ยังไม่มีเสียง`, action: { label: "เลือกเสียง", go: () => setTab("elements") } }
               : v?.stale ? (v.voice === "overlap"
                 ? { tone: "warn", text: "เสียงพากย์ซ้อน ต้องสร้างใหม่", full: "เสียงพากย์ซ้อนกับเสียงพูดจากโมเดลวิดีโอ กรุณาสร้างวิดีโอช็อตนี้ใหม่ (ช็อตที่มีบทพูดจะสร้างแบบไม่มีเสียงจากโมเดลแล้ว)" }
                 : { tone: "warn", text: "แก้หลังสร้างคลิป ต้องสร้างใหม่", full: "ช็อตหรือองค์ประกอบถูกแก้หลังสร้างคลิป" })
