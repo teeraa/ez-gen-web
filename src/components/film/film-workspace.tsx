@@ -399,6 +399,12 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   });
   // Clips made before dubbing was kept apart: their voices only change with a new video.
   const legacyClips = ep.shots.filter((s) => s.video?.status === "succeeded" && !s.video.stale && s.video.voice === "legacy" && s.video.speech !== "native").length;
+  // New voices for one clip only (a separate dub track): the video stays as it is.
+  const redubShot = (shotId: string, where: string, points: number) => run(`redub:${shotId}`, async () => {
+    const next = await paid(`film-redub-shot:${ep.projectId}:${shotId}`, { shotId, points }, (key) => filmApi.redub(ep.projectId, key, shotId));
+    setEp(next);
+    note(`กำลังสร้างเสียงพากย์ใหม่ของ ${where} · ${points} แต้ม (วิดีโอเดิม)`);
+  });
   const voiceBanner = (ep.redubShots > 0 || legacyClips > 0) && (
     <div className={x.voiceBanner}>
       {ep.redubShots > 0 && (
@@ -1381,6 +1387,22 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           </small>
                         ) : <small data-state={stateOf(s)}>{STATE_LABEL[stateOf(s)]}</small>}
                       </span>
+                      {(() => {
+                        // Separate dub track: new voices over the same video, for the shot's voice points only.
+                        if (!s.id || !v || v.status !== "succeeded" || v.speech === "native" || !v.rawUrl || v.lines.length === 0 || v.stale || !ep.redubAvailable) return null;
+                        const sid = s.id;
+                        const points = Math.max(1, voiceCost(s, ep.elements));
+                        const updating = v.voice === "updating" || busy.includes(`redub:${sid}`);
+                        const outdated = v.voice === "outdated" || v.voice === "failed";
+                        const where = `ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`;
+                        return (
+                          <button type="button" className={outdated ? x.primaryBtn : x.ghostBtn} disabled={updating || dirty}
+                            title={dirty ? "บันทึกช็อตก่อน" : outdated ? "พากย์บทพูดปัจจุบันทับคลิปเดิม ไม่ต้องสร้างวิดีโอใหม่" : "สร้างเสียงพากย์ชุดใหม่ (เทคใหม่) ทับคลิปเดิม ตำแหน่งบรรทัดคงเดิม ไม่ต้องสร้างวิดีโอใหม่"}
+                            onClick={() => redubShot(sid, where, points)}>
+                            {updating ? <LoaderCircle size={14} className={f.spin} /> : <Mic size={14} aria-hidden />} {updating ? "กำลังพากย์ใหม่…" : outdated ? `อัปเดตเสียง · ${points}` : `เสียงใหม่ · ${points}`}
+                          </button>
+                        );
+                      })()}
                       {v?.canFinalize && !dirty ? (
                         <>
                           <button type="button" className={x.ghostBtn} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || `สร้าง draft ใหม่ของช็อตนี้ · ${shotCost(newKind, s)} แต้ม`} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>

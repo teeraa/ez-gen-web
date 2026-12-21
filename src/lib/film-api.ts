@@ -343,8 +343,9 @@ export const filmApi = {
   setSkills: (projectId: string, body: { skillIds: string[]; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/skills`, json("PUT", body)).then(normalize),
   /** Dubs the current voices into every clip whose characters' voices changed. */
-  redub: (projectId: string, idempotencyKey: string) =>
-    request<FilmEpisode>(`film/episodes/${id(projectId)}/redub`, json("POST", { idempotencyKey })).then(normalize),
+  /** shotId re-dubs only that clip, also as a new take of voices that are current. */
+  redub: (projectId: string, idempotencyKey: string, shotId?: string) =>
+    request<FilmEpisode>(`film/episodes/${id(projectId)}/redub`, json("POST", { idempotencyKey, ...(shotId ? { shotId } : {}) })).then(normalize),
   exportFilm: (projectId: string, body: { subtitles: boolean; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/export`, json("POST", body)).then(normalize),
   library: (kind: ElementKind, signal?: AbortSignal) => request<{ items: LibraryAsset[]; total: number }>(`assets?type=${kind}&page=1&limit=50`, { signal }),
