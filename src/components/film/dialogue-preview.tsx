@@ -5,7 +5,7 @@ import { useEffect, useRef } from "react";
 import { attachAudio, syncAudio } from "./sync-audio";
 
 /** A line placed on the film: `at` and `seconds` in film seconds; `offset` skips the start of the audio. */
-export interface PlacedLine { key: string; url: string; at: number; seconds: number; offset: number }
+export interface PlacedLine { key: string; url: string; at: number; seconds: number; offset: number; /** 0..1, default 1 (library sounds under a shot). */ volume?: number }
 
 export function DialoguePreview({ lines, playing, time, seekToken }: { lines: PlacedLine[]; playing: boolean; time: number; seekToken: number }) {
   const audios = useRef(new Map<string, HTMLAudioElement>());
@@ -29,6 +29,7 @@ export function DialoguePreview({ lines, playing, time, seekToken }: { lines: Pl
           if (!el) { audios.current.delete(l.key); return; }
           audios.current.set(l.key, el);
           attachAudio(el, l.url);
+          el.volume = Math.max(0, Math.min(1, l.volume ?? 1));
         }} />
       ))}
     </>

@@ -157,10 +157,6 @@ export function AppTopbar({ user, balance, extra }: { user: SessionUser; balance
       </nav>
       <div className={s.actions}>
         {extra}
-        <Link href="/studio" className={s.createBtn}>
-          <Plus aria-hidden />
-          <span className={s.createLabel}>สร้างใหม่</span>
-        </Link>
         <ThemeToggle />
         <PointsMenu balance={balance} />
         <ProfileMenu user={user} />

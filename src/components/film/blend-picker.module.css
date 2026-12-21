@@ -1,0 +1,161 @@
+/* Transition picker: every tile is a tiny A → B example of its effect. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+  padding: 2px;
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 4px 6px;
+  border: 1px solid var(--f-border);
+  border-radius: 10px;
+  background: var(--f-card);
+  color: var(--f-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.tile:hover:not(:disabled) {
+  border-color: var(--f-primary);
+}
+.tile[aria-checked="true"] {
+  border-color: var(--f-primary);
+  box-shadow: 0 0 0 1px var(--f-primary);
+  background: var(--f-tint);
+}
+.tile:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tile:focus-visible {
+  outline: 2px solid var(--f-primary);
+  outline-offset: 1px;
+}
+.name {
+  padding: 0 2px;
+  font-size: 11.5px;
+  line-height: 1.35;
+}
+.note {
+  padding: 0 2px;
+  color: var(--f-muted);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+.stage {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #000;
+}
+.layer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  animation-duration: 2.6s;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  /* Still partway into the effect until played. */
+  animation-delay: -1.1s;
+  animation-play-state: paused;
+}
+.layer img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.a {
+  background: linear-gradient(135deg, #3b6fd8, #7aa7ff);
+}
+.b {
+  background: linear-gradient(135deg, #e0793a, #ffc36b);
+  opacity: 0;
+}
+.letter {
+  color: rgb(255 255 255 / 0.92);
+  font-size: 18px;
+  font-weight: 700;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
+}
+.tile:hover .layer,
+.tile:focus-visible .layer,
+.tile[aria-checked="true"] .layer {
+  animation-play-state: running;
+}
+@media (prefers-reduced-motion: reduce) {
+  .layer {
+    animation-play-state: paused !important;
+  }
+}
+
+/* Hard cut: A, then B with no blend. */
+.stage[data-blend="none"] .b { animation-name: cutIn; }
+@keyframes cutIn { 0%, 49.9% { opacity: 0; } 50%, 100% { opacity: 1; } }
+
+.stage[data-blend="fade"] .b,
+.stage[data-blend="radial"] .b { animation-name: fadeIn; }
+@keyframes fadeIn { 0%, 30% { opacity: 0; } 70%, 100% { opacity: 1; } }
+
+.stage[data-blend="fadeblack"] .a { animation-name: blackOut; }
+.stage[data-blend="fadeblack"] .b { animation-name: blackIn; }
+@keyframes blackOut { 0%, 30% { filter: brightness(1); } 50%, 100% { filter: brightness(0); } }
+@keyframes blackIn { 0%, 49.9% { opacity: 0; filter: brightness(0); } 50% { opacity: 1; filter: brightness(0); } 70%, 100% { opacity: 1; filter: brightness(1); } }
+
+.stage[data-blend="fadewhite"] .a { animation-name: whiteOut; }
+.stage[data-blend="fadewhite"] .b { animation-name: whiteIn; }
+@keyframes whiteOut { 0%, 30% { filter: brightness(1); } 50%, 100% { filter: brightness(4); } }
+@keyframes whiteIn { 0%, 49.9% { opacity: 0; filter: brightness(4); } 50% { opacity: 1; filter: brightness(4); } 70%, 100% { opacity: 1; filter: brightness(1); } }
+
+.stage[data-blend="fadegrays"] .a { animation-name: graysOut; }
+.stage[data-blend="fadegrays"] .b { animation-name: graysIn; }
+@keyframes graysOut { 0%, 30% { filter: grayscale(0); } 50%, 100% { filter: grayscale(1); } }
+@keyframes graysIn { 0%, 30% { opacity: 0; filter: grayscale(1); } 50% { opacity: 0.5; filter: grayscale(1); } 70%, 100% { opacity: 1; filter: grayscale(0); } }
+
+.stage[data-blend="wipeleft"] .b,
+.stage[data-blend="smoothleft"] .b { animation-name: wipeLeft; }
+@keyframes wipeLeft { 0%, 30% { opacity: 1; clip-path: inset(0 0 0 100%); } 70%, 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+.stage[data-blend="wiperight"] .b,
+.stage[data-blend="smoothright"] .b { animation-name: wipeRight; }
+@keyframes wipeRight { 0%, 30% { opacity: 1; clip-path: inset(0 100% 0 0); } 70%, 100% { opacity: 1; clip-path: inset(0 0 0 0); } }
+/* The smooth wipes have a soft edge. */
+.stage[data-blend="smoothleft"] .b,
+.stage[data-blend="smoothright"] .b { filter: blur(0.4px); }
+
+.stage[data-blend="slideleft"] .a { animation-name: outLeft; }
+.stage[data-blend="slideleft"] .b { animation-name: inLeft; }
+@keyframes outLeft { 0%, 30% { transform: translateX(0); } 70%, 100% { transform: translateX(-100%); } }
+@keyframes inLeft { 0%, 30% { opacity: 1; transform: translateX(100%); } 70%, 100% { opacity: 1; transform: translateX(0); } }
+.stage[data-blend="slideright"] .a { animation-name: outRight; }
+.stage[data-blend="slideright"] .b { animation-name: inRight; }
+@keyframes outRight { 0%, 30% { transform: translateX(0); } 70%, 100% { transform: translateX(100%); } }
+@keyframes inRight { 0%, 30% { opacity: 1; transform: translateX(-100%); } 70%, 100% { opacity: 1; transform: translateX(0); } }
+.stage[data-blend="slideup"] .a { animation-name: outUp; }
+.stage[data-blend="slideup"] .b { animation-name: inUp; }
+@keyframes outUp { 0%, 30% { transform: translateY(0); } 70%, 100% { transform: translateY(-100%); } }
+@keyframes inUp { 0%, 30% { opacity: 1; transform: translateY(100%); } 70%, 100% { opacity: 1; transform: translateY(0); } }
+.stage[data-blend="slidedown"] .a { animation-name: outDown; }
+.stage[data-blend="slidedown"] .b { animation-name: inDown; }
+@keyframes outDown { 0%, 30% { transform: translateY(0); } 70%, 100% { transform: translateY(100%); } }
+@keyframes inDown { 0%, 30% { opacity: 1; transform: translateY(-100%); } 70%, 100% { opacity: 1; transform: translateY(0); } }
+
+.stage[data-blend="circleopen"] .b { animation-name: circleOpen; }
+@keyframes circleOpen { 0%, 30% { opacity: 1; clip-path: circle(0% at 50% 50%); } 70%, 100% { opacity: 1; clip-path: circle(75% at 50% 50%); } }
+
+.stage[data-blend="zoomin"] .a { animation-name: zoomOut; }
+.stage[data-blend="zoomin"] .b { animation-name: fadeIn; }
+@keyframes zoomOut { 0%, 30% { transform: scale(1); opacity: 1; } 70%, 100% { transform: scale(2); opacity: 0; } }
+
+.stage[data-blend="hblur"] .a,
+.stage[data-blend="pixelize"] .a { animation-name: blurOut; }
+.stage[data-blend="hblur"] .b,
+.stage[data-blend="pixelize"] .b { animation-name: blurIn; }
+@keyframes blurOut { 0%, 30% { filter: blur(0); } 70%, 100% { filter: blur(6px); } }
+@keyframes blurIn { 0%, 30% { opacity: 0; filter: blur(6px); } 70%, 100% { opacity: 1; filter: blur(0); } }

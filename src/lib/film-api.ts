@@ -99,7 +99,11 @@ export interface FilmShot {
   lineAt: number[];
   /** Transition into this shot from the previous clip: "" follows the episode default, "none" is a hard cut. */
   blend: string; blendSeconds: number;
+  /** A sound-library file (sound effect or music) played under the shot; studio and export only. */
+  sound: FilmShotSound | null;
 }
+
+export interface FilmShotSound { id: string; name: string; kind: "sfx" | "music" | string; seconds: number; volume: number; url: string | null; expiresAt: string | null }
 
 /** A transition between two shots: an FFmpeg xfade name and how long the clips overlap. */
 export interface FilmBlend { name: string; seconds: number }
@@ -172,7 +176,7 @@ export interface FilmExport {
   srtUrl?: string | null; vttUrl?: string | null;
 }
 
-export interface FilmStory { title: string; logline: string; synopsis: string; theme: string }
+export interface FilmStory { title: string; logline: string; synopsis: string; theme: string; /** Story engine; empty on older plans. */ want?: string; obstacle?: string; stakes?: string; turn?: string; ending?: string }
 export interface FilmMessage { role: "user" | "assistant"; text: string; shotId: string; target: string; at: string; /** A story outline of an empty episode, to approve before shots. */ outline?: boolean; outlineCard?: FilmOutlineCard }
 /** A story outline: who, where, how it looks, and the scenes in order. */
 export interface FilmOutlineCard {
@@ -285,7 +289,7 @@ export type SpeechMode = "native" | "dub";
 export const SPEECH_MODE_KEY = "film.speechMode";
 
 function normalize(e: FilmEpisode): FilmEpisode {
-  return { ...e, draftPointsPer5s: e.draftPointsPer5s ?? 0, messages: (e.messages ?? []).map((m) => ({ ...m, target: m.target ?? "" })), story: e.story ?? null, plan: e.plan ? { ...e.plan, target: e.plan.target ?? "" } : null, pending: e.pending ? { ...e.pending, deletes: e.pending.deletes ?? [], outdated: e.pending.outdated ?? [], voices: e.pending.voices ?? [] } : null, planAvailable: e.planAvailable ?? false, export: e.export ?? null, exportAvailable: e.exportAvailable ?? false, redubShots: e.redubShots ?? 0, redubPoints: e.redubPoints ?? 0, redubAvailable: e.redubAvailable ?? false, music: e.music ? { ...e.music, start: e.music.start ?? 0, trimIn: e.music.trimIn ?? 0, length: e.music.length ?? 0 } : null, shots: (e.shots ?? []).map((sh) => ({ ...sh, blocking: sh.blocking ?? "", cuts: sh.cuts ?? [], trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, lineAt: sh.lineAt ?? [], blend: sh.blend ?? "", blendSeconds: sh.blendSeconds ?? 0, video: sh.video ? { ...sh.video, voice: sh.video.voice ?? "", voiceMessage: sh.video.voiceMessage ?? null, rawUrl: sh.video.rawUrl ?? null, lines: sh.video.lines ?? [] } : null })), blend: e.blend ?? null, skills: e.skills ?? [], skillsAvailable: e.skillsAvailable ?? false, planPoints: e.planPoints ?? 0, targetSeconds: e.targetSeconds ?? 0, elements: (e.elements ?? []).map((el) => ({ ...el, syntheticUrl: el.syntheticUrl ?? null })) };
+  return { ...e, draftPointsPer5s: e.draftPointsPer5s ?? 0, messages: (e.messages ?? []).map((m) => ({ ...m, target: m.target ?? "" })), story: e.story ?? null, plan: e.plan ? { ...e.plan, target: e.plan.target ?? "" } : null, pending: e.pending ? { ...e.pending, deletes: e.pending.deletes ?? [], outdated: e.pending.outdated ?? [], voices: e.pending.voices ?? [] } : null, planAvailable: e.planAvailable ?? false, export: e.export ?? null, exportAvailable: e.exportAvailable ?? false, redubShots: e.redubShots ?? 0, redubPoints: e.redubPoints ?? 0, redubAvailable: e.redubAvailable ?? false, music: e.music ? { ...e.music, start: e.music.start ?? 0, trimIn: e.music.trimIn ?? 0, length: e.music.length ?? 0 } : null, shots: (e.shots ?? []).map((sh) => ({ ...sh, blocking: sh.blocking ?? "", cuts: sh.cuts ?? [], trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, lineAt: sh.lineAt ?? [], blend: sh.blend ?? "", blendSeconds: sh.blendSeconds ?? 0, sound: sh.sound ?? null, video: sh.video ? { ...sh.video, voice: sh.video.voice ?? "", voiceMessage: sh.video.voiceMessage ?? null, rawUrl: sh.video.rawUrl ?? null, lines: sh.video.lines ?? [] } : null })), blend: e.blend ?? null, skills: e.skills ?? [], skillsAvailable: e.skillsAvailable ?? false, planPoints: e.planPoints ?? 0, targetSeconds: e.targetSeconds ?? 0, elements: (e.elements ?? []).map((el) => ({ ...el, syntheticUrl: el.syntheticUrl ?? null })) };
 }
 const id = encodeURIComponent;
 
@@ -331,6 +335,9 @@ export const filmApi = {
   /** Sets the default transition between shots (name "" removes it); resetShots also clears each shot's own choice. Free. */
   setBlend: (projectId: string, body: { name: string; seconds?: number; resetShots?: boolean; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/blend`, json("PUT", body)).then(normalize),
+  /** Puts a sound-library sound under a shot (soundId), changes its volume (0..1), or removes it. Free. */
+  setShotSound: (projectId: string, shotId: string, body: { soundId?: string; volume?: number; remove?: boolean; idempotencyKey: string }) =>
+    request<FilmEpisode>(`film/episodes/${id(projectId)}/shots/${id(shotId)}/sound`, json("PUT", body)).then(normalize),
   setSkills: (projectId: string, body: { skillIds: string[]; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/skills`, json("PUT", body)).then(normalize),
   /** Dubs the current voices into every clip whose characters' voices changed. */

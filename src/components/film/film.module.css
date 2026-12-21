@@ -1410,3 +1410,86 @@
 .logMore:hover {
   text-decoration: underline;
 }
+
+/* Story step: synopsis and story engine laid out like the outline card in the chat. */
+.storyBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.storyBox h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+}
+.storyBox ol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.storyBox .outlineScenes li,
+.storyBox .outlineScenes p,
+.storyBox .outlineFacts p {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.storyBox .outlineFacts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--f-border);
+}
+.storyBlocks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.storyBlocks h4 {
+  margin: 8px 0 0;
+  color: var(--f-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.storyBlocks h4:first-child {
+  margin-top: 0;
+}
+.storyBlocks p[data-item] {
+  padding-left: 12px;
+  border-left: 2px solid var(--f-border);
+}
+.storyBlocks b {
+  margin-right: 4px;
+}
+.storyEngine {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+.storyEngine div {
+  display: grid;
+  grid-template-columns: 5.5em 1fr;
+  gap: 10px;
+  align-items: baseline;
+}
+.storyEngine dt {
+  color: var(--f-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.storyEngine dd {
+  margin: 0;
+  line-height: 1.65;
+}
+.storyTheme {
+  padding-top: 10px;
+  border-top: 1px solid var(--f-border);
+}
+.storyTheme b {
+  margin-right: 4px;
+}

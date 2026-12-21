@@ -7,7 +7,7 @@ import Link from "next/link";
 import { createPortal } from "react-dom";
 import {
   AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Film, HelpCircle, Link2, LoaderCircle, MapPin,
-  FileText, MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
+  FileText, MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Volume2, Wand2, X,
 } from "lucide-react";
 import { ShotArt } from "@/components/director/shot-art";
 import { useConfirm } from "@/components/director/use-confirm";
@@ -23,12 +23,14 @@ import { FilmSkillPicker } from "./film-skill-picker";
 import { MentionTextarea } from "./mention-textarea";
 import { MusicPreview, musicSpan } from "./music-preview";
 import { MusicBar } from "./music-bar";
+import { BlendPicker, BLEND_OPTIONS, type BlendOption } from "./blend-picker";
+import { SoundPicker } from "./sound-picker";
 import { DialoguePreview, type PlacedLine } from "./dialogue-preview";
 import { characterVoiceLabel } from "@/lib/voice-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
 import {
   FilmError, KIND_LABEL, STYLE_LABEL, SPEECH_MODE_KEY, clock, lineSchedule, filmCutSpans, filmCutTimes, filmHardCuts, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
-  FILM_BLENDS, FILM_BLEND_DEFAULT_SECONDS, FILM_BLEND_MAX_SECONDS, FILM_BLEND_MIN_SECONDS, filmBlendLabel, shotBlends, shotStarts,
+  FILM_BLEND_DEFAULT_SECONDS, FILM_BLEND_MAX_SECONDS, FILM_BLEND_MIN_SECONDS, filmBlendLabel, shotBlends, shotStarts,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
 import { DIRECTIONS_LANG_KEY, directionLimits, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
@@ -76,6 +78,10 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const asked = useRef(new Set<string>());
   const [model, setModel] = useState("");
   const [prompt, setPrompt] = useState("");
+  // Transition panel: the join into the selected shot, or the episode default.
+  const [blendScope, setBlendScope] = useState<"shot" | "all">("shot");
+  // Shot whose sound-library picker is open.
+  const [soundFor, setSoundFor] = useState<string | null>(null);
   // ↑/↓ in the chat box walks the messages sent before; null = editing a fresh message (kept in draft).
   const [history, setHistory] = useState<{ index: number; draft: string } | null>(null);
   // The shot picked for a chat edit; it is dropped from use once that shot no longer exists.
@@ -489,6 +495,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     if (everywhere) setDrafts((cur) => (cur ? cur.map((d) => ({ ...d, blend: "", blendSeconds: 0 })) : cur));
     note(name ? `รอยต่อทุกช็อต: ${filmBlendLabel(name)} ${next.blend?.seconds ?? seconds} วิ${everywhere ? " (ล้างค่าที่ตั้งรายช็อตแล้ว)" : ""}` : "รอยต่อทุกช็อต: ตัดชน");
   });
+  // A sound-library sound under a shot (pick, volume, remove). Saved at once and free; it works
+  // with unsaved shot edits too, since it is stored apart from the shot fields.
+  const shotSound = (shotId: string, body: { soundId?: string; volume?: number; remove?: boolean }, done: string) => run(`sound:${shotId}`, async () => {
+    const next = await paid(`film-shot-sound:${ep.projectId}:${shotId}`, body, (key) => filmApi.setShotSound(ep.projectId, shotId, { ...body, idempotencyKey: key }));
+    setEp(next);
+    note(done);
+  });
   const sendPlan = () => run("plan", async () => {
     const text = prompt.trim();
     if (!text || planning) return;
@@ -686,13 +699,15 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             <FilmSkillPicker style={ep.style} chosen={ep.skills} saving={busy.includes("skills")} disabled={planning || busy.includes("skills")} onChange={chooseSkills} />
           )}
           <label htmlFor="film-chat" className={f.sr}>ข้อความถึงผู้ช่วย</label>
-          <textarea
+          {/* "@" lists the episode's characters, places and props, like the shot fields. */}
+          <MentionTextarea
             id="film-chat"
             rows={3}
             maxLength={2000}
             value={prompt}
+            elements={ep.elements}
             disabled={!ep.planAvailable || planning}
-            onChange={(e) => { setPrompt(e.target.value); setHistory(null); }}
+            onValueChange={(text) => { setPrompt(text); setHistory(null); }}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); setHistory(null); sendPlan(); return; }
               if ((e.key !== "ArrowUp" && e.key !== "ArrowDown") || e.shiftKey || e.altKey || e.metaKey || e.ctrlKey || e.nativeEvent.isComposing) return;
@@ -713,7 +728,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               setPrompt(text);
               requestAnimationFrame(() => { box.selectionStart = box.selectionEnd = e.key === "ArrowUp" ? 0 : text.length; });
             }}
-            placeholder={!ep.planAvailable ? "ระบบวางเรื่องยังไม่ได้ตั้งค่าบนเซิร์ฟเวอร์" : target && !wholeEpisode ? `อยากแก้ ${targetLabel} อย่างไร…` : ep.shots.length ? "อยากแก้อะไร เช่น ฉาก 2 · ช็อต 1 ให้ซูมเข้า" : lastOutline >= 0 ? "อยากแก้โครงเรื่องตรงไหน หรือกด “ใช้โครงนี้”…" : "เล่าไอเดียของตอนนี้ สั้นๆ ก็ได้ ผู้ช่วยจะขยายเป็นโครงเรื่องให้ดูก่อน…"}
+            placeholder={!ep.planAvailable ? "ระบบวางเรื่องยังไม่ได้ตั้งค่าบนเซิร์ฟเวอร์" : target && !wholeEpisode ? `อยากแก้ ${targetLabel} อย่างไร…` : ep.shots.length ? "อยากแก้อะไร เช่น ฉาก 2 · ช็อต 1 ให้ซูมเข้า · พิมพ์ @ เพื่อแท็กองค์ประกอบ" : lastOutline >= 0 ? "อยากแก้โครงเรื่องตรงไหน หรือกด “ใช้โครงนี้”…" : "เล่าไอเดียของตอนนี้ สั้นๆ ก็ได้ ผู้ช่วยจะขยายเป็นโครงเรื่องให้ดูก่อน… (พิมพ์ @ เพื่อแท็กองค์ประกอบ)"}
           />
           <div className={f.composerRow}>
             {!target && ep.shots.length === 0 ? (
@@ -894,6 +909,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const to = Math.min(clipStart + l.at + l.seconds, starts[k] + shotLength(sh));
               return to - from > 0.05 ? [{ key: `${sh.id ?? k}-${j}-${l.url.split("?")[0]}`, url: l.url, at: from, seconds: to - from, offset: from - (clipStart + l.at) }] : [];
             }));
+            // Library sounds under shots, from each shot's start, cut to the shot's length.
+            const soundLines: PlacedLine[] = shots.flatMap((sh, k) => {
+              const snd = sh.id ? ep.shots.find((o) => o.id === sh.id)?.sound : null;
+              if (!snd?.url) return [];
+              const len = Math.min(snd.seconds > 0 ? snd.seconds : shotLength(sh), shotLength(sh));
+              return [{ key: `sound-${sh.id}-${snd.url.split("?")[0]}`, url: snd.url, at: starts[k], seconds: len, offset: 0, volume: snd.volume }];
+            });
             const moveShot = (from: number, to: number) => {
               if (to < 0 || to >= shots.length || from === to) return;
               setPlaying(false);
@@ -994,7 +1016,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                   <div className={x.screen}>
                     <div className={x.player} data-ratio={ep.aspectRatio} onClick={() => { if (hasClip) togglePlay(); }}>
                       {ep.music?.url && <MusicPreview url={ep.music.url} volume={musicVolume ?? ep.music.volume} start={ep.music.start} trimIn={ep.music.trimIn} span={musicSpan(ep.music)} playing={playing} time={time} seekToken={seek.token} />}
-                      <DialoguePreview lines={placed} playing={playing} time={time} seekToken={seek.token} />
+                      <DialoguePreview lines={[...placed, ...soundLines]} playing={playing} time={time} seekToken={seek.token} />
                       <FilmPlayer clips={clips} index={i} playing={playing} seek={seek} onIndex={setSel} onTime={setTime} onEnd={() => setPlaying(false)} label={`วิดีโอ ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`} />
                       {!v?.url && (
                         <div className={x.playerEmpty}>
@@ -1193,6 +1215,41 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <label className={x.field}>
                         <textarea aria-label="เสียงประกอบ" maxLength={600} disabled={lockedByVideo} value={shown(s.audio)} placeholder="เช่น เสียงฝีเท้าบนไม้ เสียงหอบ กลองศึกไกล ๆ" onChange={(e) => edit(i, { audio: e.target.value })} />
                       </label>
+                      {(() => {
+                        const shotId = s.id;
+                        const snd = shotId ? ep.shots.find((o) => o.id === shotId)?.sound ?? null : null;
+                        const sb = !!shotId && busy.includes(`sound:${shotId}`);
+                        const where = `ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`;
+                        const commitVolume = (el: HTMLInputElement) => {
+                          const volume = Number(el.value) / 100;
+                          if (shotId && snd && Math.abs(volume - snd.volume) > 0.004) void shotSound(shotId, { volume }, `ระดับเสียงจากคลัง ${where}: ${Math.round(volume * 100)}%`);
+                        };
+                        return (
+                          <div className={x.soundLib}>
+                            <div className={x.soundRow}>
+                              <span className={x.soundLabel}><Volume2 size={14} aria-hidden /> เสียงจากคลัง</span>
+                              {snd ? <>
+                                <span className={x.soundName} title={snd.name}>{snd.name}<small>{snd.kind === "music" ? "เพลง" : "เอฟเฟกต์"}{snd.seconds > 0 ? ` · ${snd.seconds} วิ` : ""}</small></span>
+                                <label className={x.soundVol} title="ระดับเสียง">
+                                  <input type="range" min={0} max={100} aria-label="ระดับเสียงจากคลัง" disabled={sb} key={`${snd.id}-${snd.volume}`} defaultValue={Math.round(snd.volume * 100)}
+                                    onPointerUp={(e) => commitVolume(e.currentTarget)} onKeyUp={(e) => commitVolume(e.currentTarget)} onBlur={(e) => commitVolume(e.currentTarget)} />
+                                </label>
+                                <button type="button" className={x.icon} disabled={sb} title="เปลี่ยนเสียง" aria-label="เปลี่ยนเสียงจากคลัง" onClick={() => setSoundFor(shotId ?? null)}><RefreshCw size={13} /></button>
+                                <button type="button" className={x.icon} disabled={sb} title="เอาเสียงออก" aria-label="เอาเสียงจากคลังออก" onClick={() => shotId && shotSound(shotId, { remove: true }, `เอาเสียงจากคลังออกจาก ${where} แล้ว`)}><Trash2 size={13} /></button>
+                              </> : (
+                                <button type="button" className={x.addLine} disabled={!shotId || sb} onClick={() => setSoundFor(soundFor === shotId ? null : shotId ?? null)}>
+                                  {sb ? <LoaderCircle size={14} className={f.spin} /> : <Plus size={14} />} เลือกจากคลังเสียง
+                                </button>
+                              )}
+                            </div>
+                            {shotId && soundFor === shotId && (
+                              <SoundPicker chosen={snd?.id ?? null} onClose={() => setSoundFor(null)}
+                                onPick={(picked) => { setSoundFor(null); void shotSound(shotId, { soundId: picked.id }, `ใส่เสียง “${picked.prompt}” ใต้ ${where} แล้ว`); }} />
+                            )}
+                            <p className={x.hint}>{shotId ? "เล่นใต้ช็อตนี้ทั้งตอนพรีวิวและ export ตัดให้พอดีความยาวช็อต ไม่ต้องสร้างวิดีโอใหม่" : "บันทึกช็อตก่อน จึงใส่เสียงจากคลังได้"}</p>
+                          </div>
+                        );
+                      })()}
                     </section>
 
                     <section className={x.block} hidden={inspTab !== "shot"}>
@@ -1243,44 +1300,51 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           if (Number.isFinite(n)) edit(i, { blendSeconds: Math.min(FILM_BLEND_MAX_SECONDS, Math.max(FILM_BLEND_MIN_SECONDS, n)) });
                         };
                         const defaultLabel = ep.blend ? `${filmBlendLabel(ep.blend.name)} ${ep.blend.seconds} วิ` : "ตัดชน";
+                        // Pictures of the shot before and this one, so the examples show this very cut.
+                        const art = (sh: ShotDraft | undefined) => sh ? (ep.elements.find((e) => e.id === sh.locationId) ?? ep.elements.find((e) => sh.characterIds.includes(e.id)))?.imageUrl ?? null : null;
+                        const shotOptions: BlendOption[] = [
+                          { id: "", label: "ตามค่าทั้งเรื่อง", preview: ep.blend?.name ?? "none", note: defaultLabel },
+                          { id: "none", label: "ตัดชน", note: "ไม่มีเอฟเฟกต์" },
+                          ...BLEND_OPTIONS,
+                        ];
+                        const allOptions: BlendOption[] = [{ id: "", label: "ตัดชน", preview: "none", note: "ไม่มีเอฟเฟกต์" }, ...BLEND_OPTIONS];
+                        const all = blendScope === "all" || i === 0;
                         return <>
-                          <label className={x.inline}>เข้าช็อตนี้ด้วย
-                            <select disabled={i === 0} value={i === 0 ? "none" : own} aria-describedby={`shot-blend-${i}`}
-                              onChange={(e) => edit(i, { blend: e.target.value, blendSeconds: e.target.value && e.target.value !== "none" ? s.blendSeconds || FILM_BLEND_DEFAULT_SECONDS : 0 })}>
-                              <option value="">ตามค่าทั้งเรื่อง ({defaultLabel})</option>
-                              <option value="none">ตัดชน (ไม่มีเอฟเฟกต์)</option>
-                              {FILM_BLENDS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                            </select>
-                          </label>
-                          {shownSeconds > 0 && (
-                            <label className={x.inline}>ยาว
-                              <input type="number" inputMode="decimal" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5em" }} value={shownSeconds} onChange={(e) => setSeconds(e.target.value)} />
-                              <small>วินาที</small>
-                            </label>
-                          )}
-                          <p className={x.hint} id={`shot-blend-${i}`}>
-                            {i === 0 ? "ช็อตแรกไม่มีรอยต่อ"
-                              : into ? `ผสมภาพจาก${positionLabel(shots, i - 1)} ${into.seconds} วิ (ภาพยนตร์สั้นลงเท่าความยาวรอยต่อ) · ไม่ต้องสร้างวิดีโอใหม่`
-                              : s.transition === "continue" && !own && ep.blend ? "ช็อตต่อภาพไม่ใช้รอยต่อของทั้งเรื่อง (ภาพจะซ้อนกัน) เลือกเองได้ถ้าต้องการ"
-                              : "ตัดชนตรง ๆ"}
-                          </p>
-                          <div className={x.inline} role="group" aria-label="รอยต่อของทั้งเรื่อง">
-                            <span>ค่าทั้งเรื่อง</span>
-                            <select aria-label="เอฟเฟกต์รอยต่อของทั้งเรื่อง" disabled={busy.includes("blend")} value={ep.blend?.name ?? ""}
-                              onChange={(e) => chooseBlend(e.target.value, ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS)}>
-                              <option value="">ตัดชน</option>
-                              {FILM_BLENDS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
-                            </select>
-                            {ep.blend && (
-                              <input type="number" inputMode="decimal" aria-label="ความยาวรอยต่อของทั้งเรื่อง (วินาที)" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5em" }} disabled={busy.includes("blend")}
-                                defaultValue={ep.blend.seconds} key={`${ep.blend.name}-${ep.blend.seconds}`}
-                                onBlur={(e) => { const n = Math.round(Math.min(FILM_BLEND_MAX_SECONDS, Math.max(FILM_BLEND_MIN_SECONDS, Number(e.target.value) || FILM_BLEND_DEFAULT_SECONDS)) * 10) / 10; if (ep.blend && n !== ep.blend.seconds) chooseBlend(ep.blend.name, n); else e.target.value = String(ep.blend?.seconds ?? n); }}
-                                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-                            )}
-                            {shots.some((sh, k) => k > 0 && sh.blend) && (
-                              <button type="button" className={x.addLine} disabled={busy.includes("blend")} onClick={() => chooseBlend(ep.blend?.name ?? "", ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS, true)}>ใช้กับทุกช็อต</button>
-                            )}
+                          <div className={x.segmented} role="tablist" aria-label="ตั้งรอยต่อของ">
+                            <button type="button" role="tab" aria-selected={!all} disabled={i === 0} onClick={() => setBlendScope("shot")}>เข้าช็อตนี้</button>
+                            <button type="button" role="tab" aria-selected={all} onClick={() => setBlendScope("all")}>ทั้งเรื่อง</button>
                           </div>
+                          {!all ? <>
+                            <BlendPicker label="เอฟเฟกต์ตอนเข้าช็อตนี้" value={own} options={shotOptions} a={art(shots[i - 1])} b={art(s)}
+                              onChange={(id) => edit(i, { blend: id, blendSeconds: id && id !== "none" ? s.blendSeconds || FILM_BLEND_DEFAULT_SECONDS : 0 })} />
+                            {shownSeconds > 0 && (
+                              <label className={x.inline}>ยาว
+                                <input type="number" inputMode="decimal" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5.5em" }} value={shownSeconds} onChange={(e) => setSeconds(e.target.value)} />
+                                <small>วินาที ({FILM_BLEND_MIN_SECONDS}–{FILM_BLEND_MAX_SECONDS})</small>
+                              </label>
+                            )}
+                            <p className={x.hint} id={`shot-blend-${i}`}>
+                              {into ? `ผสมภาพจาก${positionLabel(shots, i - 1)} ${into.seconds} วิ (ภาพยนตร์สั้นลงเท่าความยาวรอยต่อ) · ไม่ต้องสร้างวิดีโอใหม่ · กดบันทึกช็อตเพื่อใช้`
+                                : s.transition === "continue" && !own && ep.blend ? "ช็อตต่อภาพไม่ใช้รอยต่อของทั้งเรื่อง (ภาพจะซ้อนกัน) เลือกเองได้ถ้าต้องการ"
+                                : "ตัดชนตรง ๆ"}
+                            </p>
+                          </> : <>
+                            <BlendPicker label="เอฟเฟกต์รอยต่อของทั้งเรื่อง" value={ep.blend?.name ?? ""} options={allOptions} disabled={busy.includes("blend")} a={art(shots[Math.max(0, i - 1)])} b={art(shots[i + (i === 0 ? 1 : 0)] ?? s)}
+                              onChange={(id) => chooseBlend(id, ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS)} />
+                            {ep.blend && (
+                              <label className={x.inline}>ยาว
+                                <input type="number" inputMode="decimal" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5.5em" }} disabled={busy.includes("blend")}
+                                  defaultValue={ep.blend.seconds} key={`${ep.blend.name}-${ep.blend.seconds}`}
+                                  onBlur={(e) => { const n = Math.round(Math.min(FILM_BLEND_MAX_SECONDS, Math.max(FILM_BLEND_MIN_SECONDS, Number(e.target.value) || FILM_BLEND_DEFAULT_SECONDS)) * 10) / 10; if (ep.blend && n !== ep.blend.seconds) chooseBlend(ep.blend.name, n); else e.target.value = String(ep.blend?.seconds ?? n); }}
+                                  onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+                                <small>วินาที · บันทึกทันที</small>
+                              </label>
+                            )}
+                            <p className={x.hint}>ใช้กับทุกรอยต่อที่ไม่ได้เลือกเองรายช็อต (ยกเว้นช็อตต่อภาพ){i === 0 ? " · ช็อตแรกไม่มีรอยต่อของตัวเอง" : ""}</p>
+                            {shots.some((sh, k) => k > 0 && sh.blend) && (
+                              <button type="button" className={x.addLine} disabled={busy.includes("blend")} onClick={() => chooseBlend(ep.blend?.name ?? "", ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS, true)}>ล้างค่ารายช็อต ให้ทุกรอยต่อใช้ค่านี้</button>
+                            )}
+                          </>}
                         </>;
                       })()}
                     </section>

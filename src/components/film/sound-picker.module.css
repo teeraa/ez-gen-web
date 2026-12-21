@@ -1,0 +1,140 @@
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--f-border);
+  border-radius: 12px;
+  background: var(--f-card);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--f-card-2);
+}
+.tabs button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.tabs button[aria-selected="true"] {
+  background: var(--f-card);
+  color: var(--f-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.close {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--f-muted);
+  cursor: pointer;
+}
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 9px;
+}
+.row:hover,
+.row[aria-selected="true"] {
+  background: var(--f-tint);
+}
+.play {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--f-border);
+  border-radius: 999px;
+  background: var(--f-card);
+  color: var(--f-text);
+  cursor: pointer;
+}
+.text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.text b {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.text small {
+  color: var(--f-muted);
+  font-size: 11.5px;
+}
+.pick {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--f-primary);
+  border-radius: 8px;
+  background: var(--f-primary);
+  color: #fff;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pick:disabled {
+  border-color: var(--f-border);
+  background: transparent;
+  color: var(--f-muted);
+  cursor: default;
+}
+.note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 2px;
+  color: var(--f-muted);
+  font-size: 12.5px;
+}
+.note a {
+  color: var(--f-primary);
+}
+.more {
+  height: 30px;
+  border: 1px dashed var(--f-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--f-text);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}

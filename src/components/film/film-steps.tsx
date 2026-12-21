@@ -21,7 +21,7 @@ const names = (items: FilmElement[]) =>
 
 /** What still keeps a step from being done; empty means the step is done. */
 export function stepBlockers(ep: FilmEpisode, step: FilmStep): string[] {
-  if (step === "story") return ep.story || ep.shots.length > 0 ? [] : ["ยังไม่ได้วางเรื่อง เล่าไอเดียในแชตทางซ้าย"];
+  if (step === "story") return ep.story || ep.shots.length > 0 ? [] : ["ยังไม่ได้วางเรื่อง เล่าไอเดียในแชตทางขวา"];
   if (step === "elements") {
     if (ep.elements.length === 0) return ["ยังไม่มีตัวละคร สถานที่ หรือของ"];
     const out: string[] = [];
