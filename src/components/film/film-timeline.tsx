@@ -5,7 +5,7 @@
 // (later shots ripple), and the music moves along the film with edges that cut its head and its
 // length. Ctrl/⌘ + wheel zooms; zoom and fit sit in the corner above the lane names.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Link2, Maximize2, MessagesSquare, Minus, Music, Plus } from "lucide-react";
+import { Blend, Link2, Maximize2, MessagesSquare, Minus, Music, Plus } from "lucide-react";
 import { musicSpan } from "./music-preview";
 import x from "./film-work.module.css";
 
@@ -14,6 +14,8 @@ export type ShotState = "done" | "draft" | "stale" | "work" | "error" | "idle";
 export interface TimelineShot {
   /** start/seconds are after trims; full is the clip's whole length. */
   key: string; start: number; seconds: number; full: number; trimIn: number; trimOut: number; scene: number; continues: boolean;
+  /** Transition into this shot ("ละลายภาพ 0.5 วิ"); the shot starts that much before the previous one ends. */
+  blend?: string;
   /** The shot's number inside its scene ("ฉาก N · ช็อต M"). */
   no: number;
   state: ShotState; label: string; thumb: ReactNode;
@@ -328,7 +330,8 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
   const width = shot.seconds * zoom;
   return (
     <>
-      {shot.continues && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
+      {shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title={`รอยต่อ: ${shot.blend}`}><Blend size={10} aria-hidden /></span>}
+      {shot.continues && !shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
       <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา · Delete เพื่อลบ`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
         style={{ left: shot.start * zoom, width: shot.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}

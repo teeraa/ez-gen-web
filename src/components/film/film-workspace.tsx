@@ -28,6 +28,7 @@ import { characterVoiceLabel } from "@/lib/voice-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
 import {
   FilmError, KIND_LABEL, STYLE_LABEL, SPEECH_MODE_KEY, clock, lineSchedule, filmCutSpans, filmCutTimes, filmHardCuts, dialogueBudget, dialogueChars, dialogueProblem, filmApi, filmErrorMessage, LINE_EMOTIONS, missingElements, positionLabel, POSITION_PATTERN, ELEMENT_EDIT_PATTERN, promptSeconds, WHOLE_EPISODE_PATTERN, shotLength, toDraft, videoCost, voiceCost,
+  FILM_BLENDS, FILM_BLEND_DEFAULT_SECONDS, FILM_BLEND_MAX_SECONDS, FILM_BLEND_MIN_SECONDS, filmBlendLabel, shotBlends, shotStarts,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
 import { DIRECTIONS_LANG_KEY, directionLimits, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
@@ -264,8 +265,9 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const rate = (kind: VideoKind) => (kind === "draft" ? ep.draftPointsPer5s : ep.videoPointsPer5s);
   // What a shot video costs, dubbing of its dialogue included.
   const shotCost = (kind: VideoKind, sh: Pick<ShotDraft, "seconds" | "dialogue">) => videoCost(kind === "finalize" ? ep.videoPointsPer5s : rate(kind), sh.seconds) + voiceCost(sh, ep.elements);
-  // Film length after studio trims.
-  const total = shots.reduce((n, s) => n + shotLength(s), 0);
+  // Film length after studio trims, with transitions overlapping the shots they join.
+  const blends = shotBlends(shots, ep.blend);
+  const { starts, total } = shotStarts(shots, blends);
   // Export uses every finished clip, including ones made before the shot was last edited.
   const readyClips = ep.shots.filter((s) => s.video?.status === "succeeded").length;
   const title = `ตอนที่ ${ep.episodeNumber ?? "?"}${ep.episodeTitle ? ` · ${ep.episodeTitle}` : ""}`;
@@ -477,6 +479,15 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
     const next = await paid(`film-skills:${ep.projectId}`, { skillIds }, (key) => filmApi.setSkills(ep.projectId, { skillIds, idempotencyKey: key }));
     setEp(next);
     note(next.skills.length ? `ใช้สกิล: ${next.skills.map((k) => k.name).join(", ")}` : "เอาสกิลออกทั้งหมดแล้ว");
+  });
+  // The default transition applies to every join without its own choice; it saves at once (free)
+  // and never needs a new video. `everywhere` also clears each shot's own choice.
+  const chooseBlend = (name: string, seconds: number, everywhere = false) => run("blend", async () => {
+    const body = { name, seconds: name ? seconds : 0, ...(everywhere ? { resetShots: true } : {}) };
+    const next = await paid(`film-blend:${ep.projectId}`, body, (key) => filmApi.setBlend(ep.projectId, { ...body, idempotencyKey: key }));
+    setEp(next);
+    if (everywhere) setDrafts((cur) => (cur ? cur.map((d) => ({ ...d, blend: "", blendSeconds: 0 })) : cur));
+    note(name ? `รอยต่อทุกช็อต: ${filmBlendLabel(name)} ${next.blend?.seconds ?? seconds} วิ${everywhere ? " (ล้างค่าที่ตั้งรายช็อตแล้ว)" : ""}` : "รอยต่อทุกช็อต: ตัดชน");
   });
   const sendPlan = () => run("plan", async () => {
     const text = prompt.trim();
@@ -832,7 +843,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
             const saved = s.id ? ep.shots.find((o) => o.id === s.id) : undefined;
             const v = saved?.video ?? null;
             const missing = missingElements(s, ep.elements);
-            const starts = shots.map((_, k) => shots.slice(0, k).reduce((n, o) => n + shotLength(o), 0));
             const start = starts[i];
             const lockedByVideo = active(v?.status);
             const speakers = ep.elements.filter((e) => s.characterIds.includes(e.id));
@@ -862,7 +872,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const url = sv?.status === "succeeded" ? (sv.rawUrl && sv.lines.length ? sv.rawUrl : sv.url) : null;
               // The clip's own audio is muted under dubbed lines (the model may still speak them), unless
               // it is the scene's ambience with the model's speech already turned down (separate dub).
-              return { url, start: starts[k], seconds: shotLength(sh), trimIn: sh.trimIn ?? 0, muted: !!(sv?.rawUrl && sv.lines.length && !sv.ambience) };
+              return { url, start: starts[k], seconds: shotLength(sh), trimIn: sh.trimIn ?? 0, muted: !!(sv?.rawUrl && sv.lines.length && !sv.ambience), blend: blends[k] };
             });
             // Where a shot's dialogue lines are now (seconds from the clip start): moved, generated or estimated.
             const linesOf = (sh: ShotDraft) => {
@@ -1221,6 +1231,59 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         </div>
                         <p className={x.hint}>ตัดหัวท้ายไม่ต้องสร้างวิดีโอใหม่ ใช้ทั้งตอนเล่นและตอน export ลากขอบช็อตใน timeline ก็ได้</p>
                     </section>
+
+                    <section className={x.block} hidden={inspTab !== "shot"}>
+                      <h4>เอฟเฟกต์รอยต่อ</h4>
+                      {(() => {
+                        const own = s.blend ?? "";
+                        const into = blends[i];
+                        const shownSeconds = own && own !== "none" ? (s.blendSeconds || FILM_BLEND_DEFAULT_SECONDS) : 0;
+                        const setSeconds = (raw: string) => {
+                          const n = Math.round(Number(raw) * 10) / 10;
+                          if (Number.isFinite(n)) edit(i, { blendSeconds: Math.min(FILM_BLEND_MAX_SECONDS, Math.max(FILM_BLEND_MIN_SECONDS, n)) });
+                        };
+                        const defaultLabel = ep.blend ? `${filmBlendLabel(ep.blend.name)} ${ep.blend.seconds} วิ` : "ตัดชน";
+                        return <>
+                          <label className={x.inline}>เข้าช็อตนี้ด้วย
+                            <select disabled={i === 0} value={i === 0 ? "none" : own} aria-describedby={`shot-blend-${i}`}
+                              onChange={(e) => edit(i, { blend: e.target.value, blendSeconds: e.target.value && e.target.value !== "none" ? s.blendSeconds || FILM_BLEND_DEFAULT_SECONDS : 0 })}>
+                              <option value="">ตามค่าทั้งเรื่อง ({defaultLabel})</option>
+                              <option value="none">ตัดชน (ไม่มีเอฟเฟกต์)</option>
+                              {FILM_BLENDS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                            </select>
+                          </label>
+                          {shownSeconds > 0 && (
+                            <label className={x.inline}>ยาว
+                              <input type="number" inputMode="decimal" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5em" }} value={shownSeconds} onChange={(e) => setSeconds(e.target.value)} />
+                              <small>วินาที</small>
+                            </label>
+                          )}
+                          <p className={x.hint} id={`shot-blend-${i}`}>
+                            {i === 0 ? "ช็อตแรกไม่มีรอยต่อ"
+                              : into ? `ผสมภาพจาก${positionLabel(shots, i - 1)} ${into.seconds} วิ (ภาพยนตร์สั้นลงเท่าความยาวรอยต่อ) · ไม่ต้องสร้างวิดีโอใหม่`
+                              : s.transition === "continue" && !own && ep.blend ? "ช็อตต่อภาพไม่ใช้รอยต่อของทั้งเรื่อง (ภาพจะซ้อนกัน) เลือกเองได้ถ้าต้องการ"
+                              : "ตัดชนตรง ๆ"}
+                          </p>
+                          <div className={x.inline} role="group" aria-label="รอยต่อของทั้งเรื่อง">
+                            <span>ค่าทั้งเรื่อง</span>
+                            <select aria-label="เอฟเฟกต์รอยต่อของทั้งเรื่อง" disabled={busy.includes("blend")} value={ep.blend?.name ?? ""}
+                              onChange={(e) => chooseBlend(e.target.value, ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS)}>
+                              <option value="">ตัดชน</option>
+                              {FILM_BLENDS.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
+                            </select>
+                            {ep.blend && (
+                              <input type="number" inputMode="decimal" aria-label="ความยาวรอยต่อของทั้งเรื่อง (วินาที)" min={FILM_BLEND_MIN_SECONDS} max={FILM_BLEND_MAX_SECONDS} step={0.1} style={{ width: "5em" }} disabled={busy.includes("blend")}
+                                defaultValue={ep.blend.seconds} key={`${ep.blend.name}-${ep.blend.seconds}`}
+                                onBlur={(e) => { const n = Math.round(Math.min(FILM_BLEND_MAX_SECONDS, Math.max(FILM_BLEND_MIN_SECONDS, Number(e.target.value) || FILM_BLEND_DEFAULT_SECONDS)) * 10) / 10; if (ep.blend && n !== ep.blend.seconds) chooseBlend(ep.blend.name, n); else e.target.value = String(ep.blend?.seconds ?? n); }}
+                                onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+                            )}
+                            {shots.some((sh, k) => k > 0 && sh.blend) && (
+                              <button type="button" className={x.addLine} disabled={busy.includes("blend")} onClick={() => chooseBlend(ep.blend?.name ?? "", ep.blend?.seconds ?? FILM_BLEND_DEFAULT_SECONDS, true)}>ใช้กับทุกช็อต</button>
+                            )}
+                          </div>
+                        </>;
+                      })()}
+                    </section>
                   </div>
                 </aside>
                 </div>, document.body)}
@@ -1229,7 +1292,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                   <div className={x.makeRow}>
                     <div className={x.transport}>
                       <button type="button" className={x.playBtn} disabled={!hasClip} aria-label={playing ? "หยุด" : "เล่นทั้งเรื่อง"} title={hasClip ? "เล่น/หยุด (Space)" : "ยังไม่มีคลิป"} onClick={togglePlay}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-                      <span className={x.timecode}>{clock(Math.floor(time))} / {clock(total)}</span>
+                      <span className={x.timecode}>{clock(Math.floor(time))} / {clock(Math.round(total))}</span>
                     </div>
 
                     <div className={x.detailBtns} role="group" aria-label={`รายละเอียด ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`}>
@@ -1367,13 +1430,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     shots={shots.map((sh, k) => {
                       const sc = scenes.findIndex((g) => g.includes(k));
                       return {
-                        key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue",
+                        key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue", blend: blends[k] ? `${filmBlendLabel(blends[k]!.name)} ${blends[k]!.seconds} วิ` : undefined,
                         state: stateOf(sh), label: `ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1} · ${sh.seconds} วินาที · ${STATE_LABEL[stateOf(sh)]}`, thumb: thumbOf(sh),
                         audio: shown(sh.audio), silent: sh.dialogue.length > 0 && !videoOf(sh)?.ambience && !(speech === "dub" && !videoOf(sh)),
                         cuts: filmHardCuts(sh.cuts), cutAt: filmCutTimes(sh.cuts, sh.seconds), targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
                       };
                     })}
-                    scenes={scenes.map((g) => ({ start: starts[g[0]], seconds: g.reduce((n, k) => n + shotLength(shots[k]), 0), title: shots[g[0]].locationId ? `#${elName(shots[g[0]].locationId) ?? ""}` : "", first: g[0], targeted: !!sendTarget && scope === "scene" && g.some((k) => shots[k].id === sendTarget) }))}
+                    scenes={scenes.map((g) => ({ start: starts[g[0]], seconds: starts[g[g.length - 1]] + shotLength(shots[g[g.length - 1]]) - starts[g[0]], title: shots[g[0]].locationId ? `#${elName(shots[g[0]].locationId) ?? ""}` : "", first: g[0], targeted: !!sendTarget && scope === "scene" && g.some((k) => shots[k].id === sendTarget) }))}
                     total={total} sel={i} time={time} zoom={zoom} playing={playing} canAdd={shots.length < 40}
                     onSelect={(k) => { setPlaying(false); seekTo(starts[k]); pick(k, "shot"); }}
                     onSelectScene={(n) => { setPlaying(false); seekTo(starts[scenes[n][0]]); pick(scenes[n][0], "scene"); }}

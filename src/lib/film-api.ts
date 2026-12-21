@@ -97,7 +97,37 @@ export interface FilmShot {
   trimIn: number; trimOut: number;
   /** Moved places of video.lines (same order); empty when none were moved. */
   lineAt: number[];
+  /** Transition into this shot from the previous clip: "" follows the episode default, "none" is a hard cut. */
+  blend: string; blendSeconds: number;
 }
+
+/** A transition between two shots: an FFmpeg xfade name and how long the clips overlap. */
+export interface FilmBlend { name: string; seconds: number }
+
+/** Transitions the export (FFmpeg xfade) and the studio preview both play. */
+export const FILM_BLENDS: { id: string; label: string }[] = [
+  { id: "fade", label: "ละลายภาพ (Dissolve)" },
+  { id: "fadeblack", label: "เฟดดำ" },
+  { id: "fadewhite", label: "เฟดขาว" },
+  { id: "fadegrays", label: "เฟดผ่านขาวดำ" },
+  { id: "wipeleft", label: "เช็ดไปซ้าย" },
+  { id: "wiperight", label: "เช็ดไปขวา" },
+  { id: "slideleft", label: "สไลด์ไปซ้าย" },
+  { id: "slideright", label: "สไลด์ไปขวา" },
+  { id: "slideup", label: "สไลด์ขึ้น" },
+  { id: "slidedown", label: "สไลด์ลง" },
+  { id: "smoothleft", label: "เลื่อนนุ่มไปซ้าย" },
+  { id: "smoothright", label: "เลื่อนนุ่มไปขวา" },
+  { id: "circleopen", label: "วงกลมเปิด" },
+  { id: "zoomin", label: "ซูมเข้า" },
+  { id: "hblur", label: "เบลอแนวนอน" },
+  { id: "pixelize", label: "พิกเซล" },
+  { id: "radial", label: "กวาดวงกลม" },
+];
+export const FILM_BLEND_DEFAULT_SECONDS = 0.5;
+export const FILM_BLEND_MIN_SECONDS = 0.2;
+export const FILM_BLEND_MAX_SECONDS = 2;
+export const filmBlendLabel = (name: string) => FILM_BLENDS.find((b) => b.id === name)?.label ?? name;
 
 /** start places the song on the film; trimIn skips its first seconds; length cuts how long it plays (0 = to the song's end). */
 export interface FilmMusic { name: string; seconds: number; volume: number; start: number; trimIn: number; length: number; url: string | null; expiresAt: string | null }
@@ -115,6 +145,8 @@ export interface FilmEpisode {
   /** Clips that can take their characters' current voices without a new video, and the price. */
   redubShots: number; redubPoints: number; redubAvailable: boolean;
   music: FilmMusic | null;
+  /** Default transition between shots; null = hard cuts. */
+  blend: FilmBlend | null;
   /** An assistant edit that deletes a paid clip or changes a voice, waiting for confirmation. */
   pending: FilmPending | null;
   /** Film skills (Skills menu) chosen for this episode; the assistant applies them to every plan and edit. */
@@ -214,6 +246,7 @@ export interface ShotDraft {
   /** Where each visible character is and how (frame side, sitting/standing, facing), English. */
   blocking?: string;
   cuts?: FilmCut[];
+  blend?: string; blendSeconds?: number;
 }
 
 export interface LibraryAsset { id: string; name: string; description: string; mediaUrl: string }
@@ -252,7 +285,7 @@ export type SpeechMode = "native" | "dub";
 export const SPEECH_MODE_KEY = "film.speechMode";
 
 function normalize(e: FilmEpisode): FilmEpisode {
-  return { ...e, draftPointsPer5s: e.draftPointsPer5s ?? 0, messages: (e.messages ?? []).map((m) => ({ ...m, target: m.target ?? "" })), story: e.story ?? null, plan: e.plan ? { ...e.plan, target: e.plan.target ?? "" } : null, pending: e.pending ? { ...e.pending, deletes: e.pending.deletes ?? [], outdated: e.pending.outdated ?? [], voices: e.pending.voices ?? [] } : null, planAvailable: e.planAvailable ?? false, export: e.export ?? null, exportAvailable: e.exportAvailable ?? false, redubShots: e.redubShots ?? 0, redubPoints: e.redubPoints ?? 0, redubAvailable: e.redubAvailable ?? false, music: e.music ? { ...e.music, start: e.music.start ?? 0, trimIn: e.music.trimIn ?? 0, length: e.music.length ?? 0 } : null, shots: (e.shots ?? []).map((sh) => ({ ...sh, blocking: sh.blocking ?? "", cuts: sh.cuts ?? [], trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, lineAt: sh.lineAt ?? [], video: sh.video ? { ...sh.video, voice: sh.video.voice ?? "", voiceMessage: sh.video.voiceMessage ?? null, rawUrl: sh.video.rawUrl ?? null, lines: sh.video.lines ?? [] } : null })), skills: e.skills ?? [], skillsAvailable: e.skillsAvailable ?? false, planPoints: e.planPoints ?? 0, targetSeconds: e.targetSeconds ?? 0, elements: (e.elements ?? []).map((el) => ({ ...el, syntheticUrl: el.syntheticUrl ?? null })) };
+  return { ...e, draftPointsPer5s: e.draftPointsPer5s ?? 0, messages: (e.messages ?? []).map((m) => ({ ...m, target: m.target ?? "" })), story: e.story ?? null, plan: e.plan ? { ...e.plan, target: e.plan.target ?? "" } : null, pending: e.pending ? { ...e.pending, deletes: e.pending.deletes ?? [], outdated: e.pending.outdated ?? [], voices: e.pending.voices ?? [] } : null, planAvailable: e.planAvailable ?? false, export: e.export ?? null, exportAvailable: e.exportAvailable ?? false, redubShots: e.redubShots ?? 0, redubPoints: e.redubPoints ?? 0, redubAvailable: e.redubAvailable ?? false, music: e.music ? { ...e.music, start: e.music.start ?? 0, trimIn: e.music.trimIn ?? 0, length: e.music.length ?? 0 } : null, shots: (e.shots ?? []).map((sh) => ({ ...sh, blocking: sh.blocking ?? "", cuts: sh.cuts ?? [], trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, lineAt: sh.lineAt ?? [], blend: sh.blend ?? "", blendSeconds: sh.blendSeconds ?? 0, video: sh.video ? { ...sh.video, voice: sh.video.voice ?? "", voiceMessage: sh.video.voiceMessage ?? null, rawUrl: sh.video.rawUrl ?? null, lines: sh.video.lines ?? [] } : null })), blend: e.blend ?? null, skills: e.skills ?? [], skillsAvailable: e.skillsAvailable ?? false, planPoints: e.planPoints ?? 0, targetSeconds: e.targetSeconds ?? 0, elements: (e.elements ?? []).map((el) => ({ ...el, syntheticUrl: el.syntheticUrl ?? null })) };
 }
 const id = encodeURIComponent;
 
@@ -295,6 +328,9 @@ export const filmApi = {
   /** Shot directions in Thai for display (to "th"), or Thai edits in English before saving (to "en"). Free. */
   translate: (projectId: string, to: "th" | "en", texts: string[], max?: number[]) =>
     request<{ to: string; texts: string[] }>(`film/episodes/${id(projectId)}/translate`, json("POST", { to, texts, ...(max ? { max } : {}) })),
+  /** Sets the default transition between shots (name "" removes it); resetShots also clears each shot's own choice. Free. */
+  setBlend: (projectId: string, body: { name: string; seconds?: number; resetShots?: boolean; idempotencyKey: string }) =>
+    request<FilmEpisode>(`film/episodes/${id(projectId)}/blend`, json("PUT", body)).then(normalize),
   setSkills: (projectId: string, body: { skillIds: string[]; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/skills`, json("PUT", body)).then(normalize),
   /** Dubs the current voices into every clip whose characters' voices changed. */
@@ -326,8 +362,34 @@ export const STYLE_LABEL: Record<string, string> = { cinematic: "ซีเนม
 /** Seconds a shot plays in the film after its trims. */
 export const shotLength = (s: Pick<ShotDraft, "seconds" | "trimIn" | "trimOut">) => Math.max(1, s.seconds - (s.trimIn ?? 0) - (s.trimOut ?? 0));
 
+/**
+ * The transition into each shot as the export makes it (the first has none): the shot's own choice,
+ * else the episode default except on "continue" shots, at most half of either neighbouring clip.
+ */
+export function shotBlends(shots: Pick<ShotDraft, "seconds" | "trimIn" | "trimOut" | "transition" | "blend" | "blendSeconds">[], fallback: FilmBlend | null): (FilmBlend | null)[] {
+  return shots.map((sh, k) => {
+    if (k === 0 || sh.blend === "none") return null;
+    const b = sh.blend ? { name: sh.blend, seconds: sh.blendSeconds || FILM_BLEND_DEFAULT_SECONDS } : fallback && sh.transition !== "continue" ? fallback : null;
+    if (!b) return null;
+    const seconds = Math.floor(Math.min(b.seconds, shotLength(shots[k - 1]) / 2, shotLength(sh) / 2) * 100) / 100;
+    return seconds >= 0.1 ? { name: b.name, seconds } : null;
+  });
+}
+
+/** Where each shot starts on the film: a transition starts its shot that much before the previous one ends. */
+export function shotStarts(shots: Pick<ShotDraft, "seconds" | "trimIn" | "trimOut">[], blends: (FilmBlend | null)[]): { starts: number[]; total: number } {
+  const starts: number[] = [];
+  let t = 0;
+  shots.forEach((sh, k) => {
+    const at = Math.max(0, t - (blends[k]?.seconds ?? 0));
+    starts.push(at);
+    t = at + shotLength(sh);
+  });
+  return { starts, total: t };
+}
+
 export function toDraft(s: FilmShot): ShotDraft {
-  return { id: s.id, seconds: s.seconds, transition: s.transition, characterIds: [...s.characterIds], locationId: s.locationId, propIds: [...s.propIds], action: s.action, camera: s.camera, blocking: s.blocking, cuts: (s.cuts ?? []).map((c) => ({ ...c })), dialogue: s.dialogue.map((l) => ({ ...l })), audio: s.audio, trimIn: s.trimIn, trimOut: s.trimOut, lineAt: [...s.lineAt] };
+  return { id: s.id, seconds: s.seconds, transition: s.transition, characterIds: [...s.characterIds], locationId: s.locationId, propIds: [...s.propIds], action: s.action, camera: s.camera, blocking: s.blocking, cuts: (s.cuts ?? []).map((c) => ({ ...c })), dialogue: s.dialogue.map((l) => ({ ...l })), audio: s.audio, trimIn: s.trimIn, trimOut: s.trimOut, lineAt: [...s.lineAt], blend: s.blend, blendSeconds: s.blendSeconds };
 }
 
 /** Elements a shot references that cannot be used for a video yet. */
