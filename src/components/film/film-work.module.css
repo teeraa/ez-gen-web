@@ -3042,3 +3042,34 @@
 .soundVol input {
   width: 90px;
 }
+
+/* Dialogue line: delivery across the whole row, the start time on its own row under it. */
+.lineHead > input {
+  grid-column: 1 / -1;
+}
+.lineHead > .lineAt {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  justify-self: start;
+}
+.lineAt input,
+.lineTime input {
+  width: 92px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--f-border);
+  border-radius: 8px;
+  background: var(--f-card);
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.lineTime {
+  grid-template-columns: minmax(0, 1fr) auto 92px auto auto;
+}
+.lineTime > button {
+  min-width: 34px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

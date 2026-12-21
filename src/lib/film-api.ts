@@ -188,6 +188,8 @@ export interface FilmOutlineCard {
   want?: string; obstacle?: string; stakes?: string; turn?: string; ending?: string;
   openingImage?: string; closingImage?: string;
   setups?: { plant: string; payoff: string }[];
+  /** Story map: the whole story from this episode on; this episode tells the first `to` beats, the rest wait for later episodes. */
+  beats?: string[]; to?: number; single?: boolean;
 }
 export interface FilmPlan { status: "queued" | "processing" | "failed"; shotId: string; target: string; failureMessage: string | null; /** The director's current stage while it plans a whole episode. */ phase?: string }
 /** What a chat edit is about: one shot, or that shot's whole scene. */

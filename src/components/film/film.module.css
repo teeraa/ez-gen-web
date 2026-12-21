@@ -1349,6 +1349,9 @@
   font-size: 11px;
   font-weight: 600;
 }
+.outlineScenes li.outlineLater {
+  opacity: 0.55;
+}
 .outlineScenes small {
   margin-left: 6px;
   padding: 1px 7px;

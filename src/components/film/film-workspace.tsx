@@ -1168,11 +1168,11 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                               {LINE_EMOTIONS.map((em) => <option key={em} value={em}>{em}</option>)}
                             </select>
                             <input aria-label="น้ำเสียง" maxLength={120} disabled={lockedByVideo} value={shown(l.delivery)} placeholder="น้ำเสียง เช่น หอบ ตื่นตระหนก" onChange={(e) => edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, delivery: e.target.value } : o)) })} />
-                            <label className={x.lineAt} title="วินาทีที่เริ่มพูดในช็อต · เสียงพากย์จะวางตรงนี้และภาพจะขยับปากตามเวลานี้ · ว่าง = ให้ระบบวางต่อจากบรรทัดก่อน">
+                            <label className={x.lineAt} title="วินาทีที่เริ่มพูดในช็อต (ละเอียดถึงมิลลิวินาที) · เสียงพากย์จะวางตรงนี้และภาพจะขยับปากตามเวลานี้ · ว่าง = ให้ระบบวางต่อจากบรรทัดก่อน">
                               <small>พูดที่</small>
-                              <input type="number" step={0.1} min={0} max={s.seconds} disabled={lockedByVideo} value={l.at ? l.at : ""} placeholder={`อัตโนมัติ ~${lineSchedule(s.dialogue, s.cuts, s.seconds, (id) => ep.elements.find((e) => e.id === id)?.name)[k]?.at ?? 0.4}`} aria-label="วินาทีที่เริ่มพูด"
-                                onChange={(e) => { const v = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 10) / 10; if (Number.isFinite(v)) edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, at: Math.min(Math.max(0, v), s.seconds) } : o)) }); }} />
-                              <small>วิ</small>
+                              <input type="number" step={0.001} min={0} max={s.seconds} disabled={lockedByVideo} value={l.at ? l.at : ""} placeholder={`อัตโนมัติ ~${lineSchedule(s.dialogue, s.cuts, s.seconds, (id) => ep.elements.find((e) => e.id === id)?.name)[k]?.at ?? 0.4}`} aria-label="วินาทีที่เริ่มพูด"
+                                onChange={(e) => { const v = e.target.value === "" ? 0 : Math.round(Number(e.target.value) * 1000) / 1000; if (Number.isFinite(v)) edit(i, { dialogue: s.dialogue.map((o, m) => (m === k ? { ...o, at: Math.min(Math.max(0, v), s.seconds) } : o)) }); }} />
+                              <small>วิ (ถึง 0.001)</small>
                             </label>
                             <button type="button" className={x.icon} aria-label="ลบบทพูด" disabled={lockedByVideo} onClick={() => edit(i, { dialogue: s.dialogue.filter((_, m) => m !== k) })}><X size={14} /></button>
                           </div>
@@ -1186,18 +1186,19 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         const at = s.lineAt?.length === sv.lines.length ? s.lineAt : sv.lines.map((l) => l.at);
                         const move = (k: number, v: number) => {
                           const max = Math.max(0, s.seconds - 0.2);
-                          const next = at.map((a, j) => (j === k ? Math.round(Math.min(max, Math.max(0, v)) * 10) / 10 : a));
+                          // Millisecond steps: lip sync is judged frame by frame.
+                          const next = at.map((a, j) => (j === k ? Math.round(Math.min(max, Math.max(0, v)) * 1000) / 1000 : a));
                           edit(i, { lineAt: next });
                         };
                         return (
-                          <div className={x.field}><span>ตำแหน่งเสียงพากย์ในคลิป · ขยับได้โดยไม่ต้องสร้างวิดีโอใหม่</span>
+                          <div className={x.field}><span>ตำแหน่งเสียงพากย์ในคลิป (วินาที ละเอียดถึง 0.001) · ปุ่มขยับทีละ 10 มิลลิวินาที กด Shift ค้างทีละ 100 · ไม่ต้องสร้างวิดีโอใหม่</span>
                             {sv.lines.map((l, k) => (
                               <div key={k} className={x.lineTime}>
                                 <small>{elName(l.speakerId) ?? "?"}: {l.text.length > 28 ? `${l.text.slice(0, 28)}…` : l.text}</small>
-                                <button type="button" className={x.icon} aria-label={`เลื่อนบรรทัด ${k + 1} เร็วขึ้น 0.1 วินาที`} onClick={() => move(k, at[k] - 0.1)}>−</button>
-                                <input type="number" step={0.1} min={0} max={s.seconds} value={at[k]} aria-label={`บรรทัด ${k + 1} เริ่มที่วินาที`} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) move(k, v); }} />
-                                <button type="button" className={x.icon} aria-label={`เลื่อนบรรทัด ${k + 1} ช้าลง 0.1 วินาที`} onClick={() => move(k, at[k] + 0.1)}>+</button>
-                                <small>ยาว {l.seconds.toFixed(1)} วิ</small>
+                                <button type="button" className={x.icon} title="เร็วขึ้น 10 ms (Shift = 100 ms)" aria-label={`เลื่อนบรรทัด ${k + 1} เร็วขึ้น 10 มิลลิวินาที`} onClick={(e) => move(k, at[k] - (e.shiftKey ? 0.1 : 0.01))}>−</button>
+                                <input type="number" step={0.001} min={0} max={s.seconds} value={at[k]} aria-label={`บรรทัด ${k + 1} เริ่มที่วินาที`} onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) move(k, v); }} />
+                                <button type="button" className={x.icon} title="ช้าลง 10 ms (Shift = 100 ms)" aria-label={`เลื่อนบรรทัด ${k + 1} ช้าลง 10 มิลลิวินาที`} onClick={(e) => move(k, at[k] + (e.shiftKey ? 0.1 : 0.01))}>+</button>
+                                <small>ยาว {l.seconds.toFixed(3)} วิ</small>
                               </div>
                             ))}
                             {s.lineAt?.length ? <button type="button" className={x.addLine} onClick={() => edit(i, { lineAt: [] })}>กลับตำแหน่งเดิม</button> : null}
@@ -1449,8 +1450,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         <button type="button" role="radio" aria-checked={newKind === "full"} title={`${ep.videoPointsPer5s} แต้ม / 5 วิ`} onClick={() => setQuality("full")}>ตัวเต็ม {ep.resolution}</button>
                       </div>
                       <div className={x.quality} role="radiogroup" aria-label="เสียงพูดในช็อต">
-                        <button type="button" role="radio" aria-checked={speech === "native"} title="โมเดลวิดีโอพูดเองจากตัวอย่างเสียง ปากตรงกว่า แต่เสียงอาจไม่เหมือนตัวละคร ไทยอาจเพี้ยน และแก้เสียงต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("native")}>โมเดลพูดเอง</button>
-                        <button type="button" role="radio" aria-checked={speech === "dub"} title="ใช้เสียงที่ผูกกับตัวละครพูดบทไทยตรงตัว ภาพทำปากตามเสียง เสียงแยกเป็นอีกแทร็ก ขยับตำแหน่งหรือเปลี่ยนเสียงได้โดยไม่ต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("dub")}>เสียงพากย์แยก (ทดลอง)</button>
+                        <button type="button" role="radio" aria-checked={speech === "native"} title="โมเดลวิดีโอพูดเองจากตัวอย่างเสียง ปากตรงกว่า แต่เสียงอาจไม่เหมือนตัวละคร ไทยอาจเพี้ยน และแก้เสียงต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("native")}>เสียงพากย์ในวิดีโอ</button>
+                        <button type="button" role="radio" aria-checked={speech === "dub"} title="ใช้เสียงที่ผูกกับตัวละครพูดบทไทยตรงตัว ภาพทำปากตามเสียง เสียงแยกเป็นอีกแทร็ก ขยับตำแหน่งหรือเปลี่ยนเสียงได้โดยไม่ต้องสร้างวิดีโอใหม่" onClick={() => setSpeech("dub")}>เสียงพากย์แยก</button>
                       </div>
                       <span className={f.muted}>{rate(newKind)} แต้ม / 5 วิ · คงเหลือ {ep.balance}</span>
                       {ep.resolution !== "1080p" && <span className={f.muted}>เรื่องนี้ตั้งไว้ {ep.resolution} จึงสร้างตัวเต็มตรงๆ · draft ใช้ได้เฉพาะเรื่อง 1080p</span>}

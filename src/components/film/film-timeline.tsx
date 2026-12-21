@@ -477,12 +477,13 @@ function TrimHandle({ side, left, value, max, zoom, selected, label, onChange }:
 }
 
 /**
- * A dubbed line in the voice lane. Dragging moves it along its own clip (0.1 s steps, the whole
- * line stays inside the clip); arrow keys nudge it by 0.1 s. The move is sent once, on release.
+ * A dubbed line in the voice lane. Dragging moves it along its own clip (millisecond steps, the
+ * whole line stays inside the clip); arrow keys nudge it by 10 ms, 100 ms with Shift. The move is
+ * sent once, on release.
  */
 function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMove }: { line: TimelineLine; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void }) {
   const [dx, setDx] = useState(0);
-  const clamp = (at: number) => Math.round(Math.min(line.max, Math.max(0, at)) * 10) / 10;
+  const clamp = (at: number) => Math.round(Math.min(line.max, Math.max(0, at)) * 1000) / 1000;
   const at = clamp(line.at + dx);
   const handlers = useDragX(zoom, {
     start: () => movable,
@@ -498,17 +499,18 @@ function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMov
   const nudge = (e: ReactKeyboardEvent) => {
     if (!movable || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
     e.preventDefault();
-    const next = clamp(line.at + (e.key === "ArrowLeft" ? -0.1 : 0.1));
+    const step = e.shiftKey ? 0.1 : 0.01;
+    const next = clamp(line.at + (e.key === "ArrowLeft" ? -step : step));
     if (next !== line.at) onMove(next);
   };
   return (
     <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={line.planned || undefined}
       style={{ left: (line.clipStart + at) * zoom, width: Math.max(6, line.seconds * zoom) }}
-      title={`${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(1)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับ`}
-      aria-label={`เสียงพากย์ ${line.speaker} เริ่มวินาทีที่ ${at.toFixed(1)} ของคลิป`}
+      title={`${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับทีละ 10 ms (Shift = 100 ms)`}
+      aria-label={`เสียงพากย์ ${line.speaker} เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป`}
       {...handlers} onKeyDown={nudge}>
       <b>{line.speaker}</b> {line.text}
-      {dx !== 0 && <small className={x.tlVoiceAt}>{at.toFixed(1)} วิ</small>}
+      {dx !== 0 && <small className={x.tlVoiceAt}>{at.toFixed(3)} วิ</small>}
     </button>
   );
 }
