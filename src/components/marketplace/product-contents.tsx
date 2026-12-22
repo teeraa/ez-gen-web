@@ -198,9 +198,10 @@ function ClipTile({ content, clip, options, finalizing, onFinalize, onShare, onR
         {done ? <video src={clip.videoUrl} poster={clip.thumbnailUrl} controls playsInline preload="metadata" aria-label={content.title} />
           : active ? (
             <div className={s.frameState}>
-              <span className={s.ring} style={{ ["--p" as string]: Math.max(4, clip.progress) }}><span>{clip.progress}%</span></span>
+              {/* The video provider reports no percentage (the API sends 0 until done), so show a busy ring, not a fake %. */}
+              <span className={`${s.ring} ${s.ringBusy}`} aria-hidden />
               <span>{clip.status === "queued" ? "รอคิว" : "กำลังสร้างคลิป"}</span>
-              <span style={{ fontSize: 12, opacity: 0.7 }}>{clip.estimatedSecondsRemaining ? `อีกราว ${Math.ceil(clip.estimatedSecondsRemaining / 60)} นาที` : "ออกจากหน้านี้ได้"}</span>
+              <span style={{ fontSize: 12, opacity: 0.7 }}>{clip.estimatedSecondsRemaining ? `อีกราว ${Math.ceil(clip.estimatedSecondsRemaining / 60)} นาที` : "ใช้เวลาสักครู่ · ออกจากหน้านี้ได้"}</span>
             </div>
           ) : <div className={s.frameState}><AlertTriangle aria-hidden /><span>{CLIP_STATUS[clip.status]}</span>{clip.errorMessage && <span style={{ fontSize: 12 }}>{clip.errorMessage}</span>}</div>}
         <div className={s.badges}>
@@ -299,7 +300,7 @@ function BriefForm({ product, initial, onSaved, onClose, notify }: {
       </label>
       <div className={s.actions}>
         <button type="button" className={s.btn} onClick={() => void copy()}><Copy aria-hidden />คัดลอกบรีฟ</button>
-        <Link className={s.btn} href={studio.href} target="_blank"><ExternalLink aria-hidden />{studio.label}</Link>
+        <Link className={s.btn} href={studio.href} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden />{studio.label}</Link>
       </div>
       <label className={w.field}>ผูกกับงาน (ไม่บังคับ)
         <select value={form.refId} onChange={(e) => setForm({ ...form, refId: e.target.value })}>

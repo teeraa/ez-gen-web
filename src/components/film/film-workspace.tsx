@@ -1399,7 +1399,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           <button type="button" className={outdated ? x.primaryBtn : x.ghostBtn} disabled={updating || dirty}
                             title={dirty ? "บันทึกช็อตก่อน" : outdated ? "พากย์บทพูดปัจจุบันทับคลิปเดิม ไม่ต้องสร้างวิดีโอใหม่" : "สร้างเสียงพากย์ชุดใหม่ (เทคใหม่) ทับคลิปเดิม ตำแหน่งบรรทัดคงเดิม ไม่ต้องสร้างวิดีโอใหม่"}
                             onClick={() => redubShot(sid, where, points)}>
-                            {updating ? <LoaderCircle size={14} className={f.spin} /> : <Mic size={14} aria-hidden />} {updating ? "กำลังพากย์ใหม่…" : outdated ? `อัปเดตเสียง · ${points}` : `เสียงใหม่ · ${points}`}
+                            {updating ? <LoaderCircle size={14} className={f.spin} /> : <Mic size={14} aria-hidden />} {updating ? "กำลังพากย์ใหม่…" : outdated ? `อัปเดตเสียงพากย์ · ${points} แต้ม` : `พากย์เสียงใหม่ · ${points} แต้ม`}
                           </button>
                         );
                       })()}

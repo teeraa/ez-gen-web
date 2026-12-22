@@ -1,4 +1,7 @@
-import { cacheLife } from "next/cache"
+import { cacheLife, cacheTag } from "next/cache"
+
+/** Cache tag of the landing-page showcase; the admin Home menu revalidates it after a change. */
+export const SHOWCASE_TAG = "showcase"
 
 const API_URL = process.env.API_URL ?? "http://localhost:8080"
 
@@ -36,6 +39,7 @@ export function getShowcase(): Promise<ShowcaseItem[]> {
 // Arguments are part of the cache key: a different API or data shape gets its own entry.
 async function fetchShowcase(apiUrl: string, shape: number): Promise<ShowcaseItem[]> {
   "use cache"
+  cacheTag(SHOWCASE_TAG)
   void shape
 
   let items: ShowcaseItem[] = []

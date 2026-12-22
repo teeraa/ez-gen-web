@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { PanelLeftClose, PanelLeftOpen, Sparkles } from "lucide-react";
-import { DASHBOARD_HREF, NAV_GROUPS, SETTINGS_ITEM, isActive, type NavItem } from "./nav-items";
+import { ADMIN_GROUP, DASHBOARD_HREF, NAV_GROUPS, SETTINGS_ITEM, isActive, type NavItem } from "./nav-items";
 import { useShell } from "./shell-frame";
 import s from "./shell.module.css";
 
@@ -37,7 +37,7 @@ function NavLink({ item, path }: { item: NavItem; path: string }) {
   );
 }
 
-export function AppSidebar() {
+export function AppSidebar({ admin = false }: { admin?: boolean }) {
   const path = usePathname();
   const { open, toggleOpen, setMobileOpen } = useShell();
 
@@ -71,7 +71,7 @@ export function AppSidebar() {
         </div>
 
         <nav>
-          {NAV_GROUPS.map((group) => (
+          {(admin ? [...NAV_GROUPS, ADMIN_GROUP] : NAV_GROUPS).map((group) => (
             <div key={group.label} className={s.group}>
               <div className={s.groupLabel}>{group.label}</div>
               {group.items.map((item) => (

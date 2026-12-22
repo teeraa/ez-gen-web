@@ -1102,6 +1102,10 @@
   border-radius: 50%;
   background: light-dark(#e8e8ed, #000);
 }
+.ringBusy {
+  background: conic-gradient(var(--wb-primary) 28%, var(--wb-border) 0);
+  animation: mpSpin 1.1s linear infinite;
+}
 .ring span {
   position: relative;
   z-index: 1;
@@ -1440,6 +1444,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .spin,
+  .ringBusy,
   .scrim,
   .drawer {
     animation: none;

@@ -5,6 +5,7 @@ import {
   ImagePlus,
   Images,
   LayoutDashboard,
+  LayoutTemplate,
   ListChecks,
   Palette,
   Plug,
@@ -59,6 +60,12 @@ export const NAV_GROUPS: NavGroup[] = [
 
 export const SETTINGS_ITEM: NavItem = { href: "/studio/settings", label: "ตั้งค่า", icon: Settings };
 
+/** Shown only to admins (users.role = "admin"); the API checks the role on every call too. */
+export const ADMIN_GROUP: NavGroup = {
+  label: "ผู้ดูแลระบบ",
+  items: [{ href: "/studio/admin/content", label: "จัดการเนื้อหา", icon: LayoutTemplate }],
+};
+
 // Pages that still exist but are no longer in the menu keep their title in the navbar.
 const UNLISTED_ITEMS: NavItem[] = [
   { href: "/studio/director", label: "ผู้กำกับ", icon: Clapperboard },
@@ -71,7 +78,7 @@ const UNLISTED_ITEMS: NavItem[] = [
   { href: "/studio/characters", label: "ตัวละคร", icon: Sparkles },
 ];
 
-const ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items), SETTINGS_ITEM, ...UNLISTED_ITEMS];
+const ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items), ...ADMIN_GROUP.items, SETTINGS_ITEM, ...UNLISTED_ITEMS];
 
 export function isActive(path: string, item: NavItem) {
   return item.exact ? path === item.href : path === item.href || path.startsWith(`${item.href}/`);
@@ -88,6 +95,7 @@ export function currentLabel(path: string) {
 /** Second breadcrumb segment for detail pages such as /studio/characters/new or /:id. */
 export function currentPage(path: string) {
   const parts = path.split("/").filter(Boolean);
-  if (parts.length < 3) return undefined;
+  // A menu page that sits deeper than /studio/<menu> (such as /studio/admin/content) is not a detail page.
+  if (parts.length < 3 || ALL_ITEMS.some((item) => item.href === path)) return undefined;
   return parts[2] === "new" ? "สร้างใหม่" : "รายละเอียด";
 }

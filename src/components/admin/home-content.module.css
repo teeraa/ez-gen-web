@@ -1,0 +1,343 @@
+/* Admin Home menu. Colors come from the workbench page variables (light and dark). */
+.count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--wb-card-2);
+  color: var(--wb-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.slotHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.slotHead h2 {
+  margin: 0;
+}
+.hint {
+  margin: 4px 0 0;
+  color: var(--wb-muted);
+  font-size: 13px;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: 24px 140px minmax(0, 1fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 14px;
+  background: var(--wb-card);
+}
+.rowDim .media {
+  opacity: 0.5;
+}
+.order {
+  color: var(--wb-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.rowBody {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.rowTitle {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rowSub {
+  color: var(--wb-muted);
+  font-size: 13px;
+}
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.editForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.good {
+  background: light-dark(#e6f6ec, #15291d);
+  color: light-dark(#1a7f43, #6fcf97);
+}
+.bad {
+  background: light-dark(#fdecec, #3a1a1b);
+  color: light-dark(#c0362c, #f08a84);
+}
+.warn {
+  color: light-dark(#c0362c, #f08a84);
+  font-size: 12px;
+}
+
+.media {
+  position: relative;
+  width: 100%;
+  max-height: 160px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: light-dark(#e8e8ed, #000);
+}
+.media video,
+.media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mediaEmpty {
+  display: grid;
+  place-items: center;
+  min-height: 70px;
+  color: var(--wb-muted);
+}
+.mediaEmpty svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* Add dialog */
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.45);
+}
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(920px, 100%);
+  max-height: calc(100dvh - 48px);
+  padding: 20px;
+  border: 1px solid var(--wb-border);
+  border-radius: 20px;
+  background: var(--wb-card);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.3);
+}
+.dialogHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dialogHead h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+}
+.dialogBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 240px;
+  overflow-y: auto;
+}
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 10px;
+}
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--wb-border);
+  border-radius: 12px;
+  background: var(--wb-card);
+  color: inherit;
+  text-align: left;
+}
+.pick:hover:not(:disabled) {
+  border-color: var(--wb-hover);
+}
+.pickOn {
+  border-color: var(--wb-primary);
+  box-shadow: 0 0 0 1px var(--wb-primary);
+}
+.pick .media {
+  max-height: 200px;
+}
+.pickTitle {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.pickMeta {
+  color: var(--wb-muted);
+  font-size: 11px;
+}
+.pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--wb-muted);
+  font-size: 13px;
+}
+.upload {
+  display: flex;
+  justify-content: center;
+}
+.drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 48px 16px;
+  border: 1.5px dashed var(--wb-border);
+  border-radius: 16px;
+  background: var(--wb-card-2);
+  color: var(--wb-muted);
+}
+.drop:hover {
+  border-color: var(--wb-primary);
+}
+.drop svg {
+  width: 26px;
+  height: 26px;
+  color: var(--wb-primary);
+}
+.drop strong {
+  color: var(--wb-text);
+}
+.uploadPreview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  width: min(420px, 100%);
+}
+.uploadPreview .media {
+  max-height: 300px;
+}
+.dialogFoot {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--wb-border);
+}
+.nameRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.error {
+  margin: 0;
+  color: light-dark(#c0362c, #f08a84);
+  font-size: 13px;
+}
+.footActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .row {
+    grid-template-columns: 20px 96px minmax(0, 1fr);
+  }
+  .rowActions {
+    grid-column: 2 / -1;
+    flex-wrap: wrap;
+  }
+  .nameRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Film art-style pictures */
+.styleGrid {
+  align-items: start;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 12px;
+}
+.styleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--wb-border);
+  border-radius: 16px;
+  background: var(--wb-card);
+}
+.styleArt {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--wb-card-2);
+}
+.styleArt img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.styleEmpty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 100%;
+  color: var(--wb-muted);
+  font-size: 12px;
+}
+.styleEmpty svg {
+  width: 22px;
+  height: 22px;
+}
+.styleBusy {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 12px;
+}
+.styleBusy svg {
+  width: 22px;
+  height: 22px;
+}
+.styleInfo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}

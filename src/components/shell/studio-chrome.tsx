@@ -55,7 +55,7 @@ export function StudioChrome() {
   if (state.kind === "ready") {
     return (
       <>
-        <AppSidebar />
+        <AppSidebar admin={state.user.role === "admin"} />
         <AppTopbar user={state.user} balance={state.balance} />
       </>
     );
