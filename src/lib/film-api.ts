@@ -365,7 +365,11 @@ export function voiceCost(shot: Pick<ShotDraft, "dialogue">, elements: FilmEleme
   const chars = shot.dialogue.filter((l) => l.line.trim() && elements.some((e) => e.id === l.speakerId && e.voice)).reduce((n, l) => n + [...l.line.trim()].length, 0);
   return chars > 0 ? Math.max(1, Math.ceil(chars / 12 / 10)) : 0;
 }
-export const clock = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+/** m:ss for a length in seconds; fractions (trims, transitions) are rounded to the second. */
+export const clock = (sec: number) => {
+  const s = Math.max(0, Math.round(sec));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
 export const KIND_LABEL: Record<ElementKind, string> = { character: "ตัวละคร", location: "สถานที่", prop: "ของ" };
 export const STYLE_LABEL: Record<string, string> = { cinematic: "ซีเนมาติก", realistic: "สมจริง", anime: "อนิเมะ", "3d": "3D", watercolor: "สีน้ำ", clay: "ดินปั้น" };
 
