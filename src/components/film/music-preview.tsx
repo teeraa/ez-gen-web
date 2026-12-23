@@ -11,10 +11,31 @@ export function musicSpan(m: { seconds: number; trimIn?: number; length?: number
   return m.length && m.length > 0 ? Math.min(rest, m.length) : rest;
 }
 
-export function MusicPreview({ url, volume, start, trimIn, span, playing, time, seekToken }: { url: string; volume: number; start: number; trimIn: number; span: number; playing: boolean; time: number; seekToken: number }) {
+/** The longest fade the server takes, in seconds. */
+export const MUSIC_FADE_MAX = 10;
+
+/** The fades of music that sounds for `play` seconds, as the export makes them (filmMusicFades): unset
+ * ones are automatic, and fades longer than the music together are shortened in proportion. */
+export function musicFades(m: { trimIn?: number; fadeIn?: number | null; fadeOut?: number | null }, play: number): { fadeIn: number; fadeOut: number } {
+  const fadeIn = m.fadeIn ?? ((m.trimIn ?? 0) > 0 ? Math.min(0.5, play / 4) : 0);
+  const fadeOut = m.fadeOut ?? Math.min(2, play / 4);
+  const scale = fadeIn + fadeOut > play && play > 0 ? play / (fadeIn + fadeOut) : 1;
+  return { fadeIn: fadeIn * scale, fadeOut: fadeOut * scale };
+}
+
+/** The music's level (0..1) `at` seconds after it starts. */
+export function fadeLevel(at: number, play: number, fades: { fadeIn: number; fadeOut: number }): number {
+  const up = fades.fadeIn > 0 ? at / fades.fadeIn : 1;
+  const down = fades.fadeOut > 0 ? (play - at) / fades.fadeOut : 1;
+  return Math.min(1, Math.max(0, Math.min(up, down)));
+}
+
+export function MusicPreview({ url, volume, start, trimIn, span, fades, playing, time, seekToken }: { url: string; volume: number; start: number; trimIn: number; /** How long it sounds on the film. */ span: number; fades: { fadeIn: number; fadeOut: number }; playing: boolean; time: number; seekToken: number }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const lastSeek = useRef(seekToken);
-  useEffect(() => { if (audio.current) audio.current.volume = Math.min(1, Math.max(0, volume)); }, [volume]);
+  // The playhead moves every frame while playing, so the fades are followed smoothly.
+  const level = Math.min(1, Math.max(0, volume)) * fadeLevel(time - start, span, fades);
+  useEffect(() => { if (audio.current) audio.current.volume = level; }, [level]);
   useEffect(() => {
     const a = audio.current;
     if (!a) return;
@@ -27,7 +48,7 @@ export function MusicPreview({ url, volume, start, trimIn, span, playing, time, 
   return (
     <audio key={url.split("?")[0]} preload="auto" hidden ref={(el) => {
       audio.current = el;
-      if (el) { attachAudio(el, url); el.volume = Math.min(1, Math.max(0, volume)); }
+      if (el) { attachAudio(el, url); el.volume = level; }
     }} />
   );
 }

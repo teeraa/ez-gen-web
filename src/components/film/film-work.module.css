@@ -1480,34 +1480,12 @@
   color: var(--f-primary);
 }
 .tlLine,
-.tlAudio {
-  position: absolute;
-  top: 4px;
-  bottom: 4px;
-  padding: 0 6px;
-  border: 0;
-  border-radius: 5px;
-  font-size: 10.5px;
-  text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 .tlLine {
   background: color-mix(in srgb, var(--f-primary) 22%, var(--f-card));
   color: var(--f-text);
 }
 .tlLine b {
   font-weight: 700;
-}
-.tlAudio {
-  background: color-mix(in srgb, var(--f-ok) 18%, var(--f-card));
-  color: var(--f-text);
-}
-.tlAudio[data-silent] {
-  background: repeating-linear-gradient(135deg, var(--f-card-2) 0 6px, transparent 6px 12px);
-  color: var(--f-muted);
-  border: 1px dashed var(--f-border);
 }
 .tlPlayhead {
   position: absolute;
@@ -2882,7 +2860,7 @@
 
 /* Voice lane: every generated dialogue line as a block that drags along its clip. */
 .tl {
-  --tl-rows: 26px 28px 64px 30px 28px 28px 30px;
+  --tl-rows: 26px 28px 64px 30px var(--tl-sounds, 32px) 30px;
 }
 .tlVoice {
   position: absolute;
@@ -3005,44 +2983,6 @@
   cursor: not-allowed;
 }
 
-/* Shot sound from the sound library. */
-.soundLib {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 2px;
-}
-.soundRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-.soundLabel {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--f-muted);
-  font-size: 12.5px;
-}
-.soundName {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 120px;
-  overflow: hidden;
-  font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.soundName small {
-  color: var(--f-muted);
-  font-size: 11.5px;
-}
-.soundVol input {
-  width: 90px;
-}
-
 /* Dialogue line: delivery across the whole row, the start time on its own row under it. */
 .lineHead > input {
   grid-column: 1 / -1;
@@ -3125,44 +3065,71 @@
 .fsBar[data-idle="true"]:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .fsBar { transition: none; } }
 
-/* Sound-library sounds under shots: their own lane, with "+" on shots that have none. */
-.tlSound,
-.tlSoundAdd {
+
+
+/* Music fades: a shaded slope at each end, and a round handle that sets its length. */
+.tlFade {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  overflow: hidden;
-  border-radius: 5px;
-  color: var(--f-text);
-  font: inherit;
-  font-size: 11px;
-  white-space: nowrap;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--f-card) 75%, transparent);
+  pointer-events: none;
+}
+.tlFade[data-side="in"] { left: 0; clip-path: polygon(0 0, 100% 0, 0 100%); }
+.tlFade[data-side="out"] { right: 0; clip-path: polygon(0 0, 100% 0, 100% 100%); }
+.tlFadeKnob {
+  position: absolute;
+  top: 1px;
+  z-index: 1;
+  width: 10px;
+  height: 10px;
+  margin: 0 -5px;
+  border: 2px solid #a259ff;
+  border-radius: 50%;
+  background: var(--f-card);
+  cursor: ew-resize;
+  touch-action: none;
+}
+/* A larger target than the dot. */
+.tlFadeKnob::after { content: ""; position: absolute; inset: -5px; }
+.tlFadeKnob:hover,
+.tlFadeKnob:focus-visible { background: #a259ff; outline: none; }
+.tlMusic > :is(svg, span, small) { position: relative; }
+.tlMusic > svg { margin-left: 14px; }
+
+/* Library sounds share the music's block, in their own colour; overlapping ones stack in rows. */
+.tlMusic[data-sound] { background: color-mix(in srgb, #12a594 28%, var(--f-card)); }
+.tlMusic[data-sound]:hover { background: color-mix(in srgb, #12a594 40%, var(--f-card)); }
+.tlMusic[data-sound][data-cut] { border-left-color: #12a594; }
+.tlMusic[data-sound] .tlFadeKnob { border-color: #12a594; }
+.tlMusic[data-sound] .tlFadeKnob:is(:hover, :focus-visible) { background: #12a594; }
+.tlMusic[data-sound] .tlMusicEdge:is(:hover, :focus-visible) { background: color-mix(in srgb, #12a594 60%, transparent); }
+.tlMusic > [role="button"] { display: inline-flex; align-items: center; gap: 4px; min-width: 0; margin-left: 14px; }
+.tlMusic > [role="button"]:focus-visible { outline: 2px solid var(--f-primary); outline-offset: 1px; border-radius: 3px; }
+.tlHeads span[data-lane="sound"] { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.soundEdit { display: flex; flex-direction: column; gap: 10px; }
+.soundEdit > .musicBar { border: 1px solid var(--f-border); border-radius: 12px; background: var(--f-card-2); }
+
+/* A line spoken inside the video: a dot where it starts and how long it takes; it cannot be moved. */
+.tlVoice[data-fixed] {
+  padding-left: 14px;
+  border-color: transparent;
+  background: color-mix(in srgb, var(--f-primary) 10%, var(--f-card));
   cursor: pointer;
 }
-.tlSound {
-  padding: 0 6px;
-  border: 0;
-  background: color-mix(in srgb, #12a594 28%, var(--f-card));
+.tlVoice[data-fixed]::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 4px);
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--f-primary);
 }
-.tlSound > svg { flex: none; }
-.tlSound > span { overflow: hidden; text-overflow: ellipsis; }
-.tlSound:hover:not(:disabled) { background: color-mix(in srgb, #12a594 42%, var(--f-card)); }
-.tlSoundAdd {
-  justify-content: center;
-  padding: 0;
-  border: 1px dashed var(--f-border);
-  background: transparent;
-  color: var(--f-muted);
-}
-.tlSoundAdd:hover:not(:disabled) { border-color: #12a594; color: var(--f-text); }
-.tlSound:focus-visible,
-.tlSoundAdd:focus-visible { outline: 2px solid var(--f-primary); outline-offset: -1px; }
-.tlSound:disabled,
-.tlSoundAdd:disabled { opacity: 0.55; cursor: default; }
+.tlVoice[data-fixed][data-selected] { border-color: var(--f-primary); }
 
-.soundVol { display: inline-flex; align-items: center; gap: 8px; }
-.soundVol input { width: 140px; }
-.soundVol output { min-width: 42px; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }
+/* The fade handles show when the block is pointed at or used; always where there is no hover. */
+.tlFadeKnob { box-sizing: border-box; top: 2px; opacity: 0; transition: opacity 0.12s; }
+.tlMusic:is(:hover, :focus-within, [data-dragging]) .tlFadeKnob { opacity: 1; }
+@media (hover: none) { .tlFadeKnob { opacity: 1; } }
