@@ -316,8 +316,29 @@ export const filmApi = {
   /** Accepts or drops the episode's pending assistant edit. */
   confirmPlan: (projectId: string, body: { pendingId: string; accept: boolean; idempotencyKey: string }) =>
     request<FilmEpisode>(`film/episodes/${id(projectId)}/plan/confirm`, json("POST", body)).then(normalize),
-  /** Sets the episode's music track from an audio file (MP3, WAV, M4A). */
+  /**
+   * Sets the episode's music track from an audio file (MP3, WAV, M4A). Files over MUSIC_CHUNK go in
+   * pieces: the web host refuses request bodies over ~4.5 MB before they reach the proxy.
+   */
   uploadMusic: async (projectId: string, file: File, idempotencyKey: string) => {
+    if (file.size > MUSIC_CHUNK) {
+      const uploadId = crypto.randomUUID();
+      const total = Math.ceil(file.size / MUSIC_CHUNK);
+      for (let i = 0; i < total; i++) {
+        const part = file.slice(i * MUSIC_CHUNK, Math.min(file.size, (i + 1) * MUSIC_CHUNK));
+        let sent: Response | null = null;
+        // One retry per piece: a dropped piece should not restart the whole song.
+        for (let attempt = 0; attempt < 2 && !sent?.ok; attempt++) {
+          try { sent = await fetch(`/api/proxy/film/episodes/${id(projectId)}/music/chunks/${i}?upload=${uploadId}`, { method: "PUT", body: part, headers: { "Content-Type": "application/octet-stream" }, cache: "no-store" }); } catch { sent = null; }
+        }
+        if (!sent?.ok) {
+          let message = "อัปโหลดเพลงไม่สำเร็จ กรุณาลองใหม่";
+          try { message = parseEnvelope(await sent!.json()).message ?? message; } catch { /* keep the generic message */ }
+          throw new FilmError(message, sent?.status ?? 0, "UPLOAD_FAILED");
+        }
+      }
+      return request<FilmEpisode>(`film/episodes/${id(projectId)}/music/complete`, json("POST", { idempotencyKey, uploadId, total, name: file.name })).then(normalize);
+    }
     const form = new FormData();
     form.set("file", file, file.name);
     form.set("idempotencyKey", idempotencyKey);
@@ -350,6 +371,9 @@ export const filmApi = {
     request<FilmEpisode>(`film/episodes/${id(projectId)}/export`, json("POST", body)).then(normalize),
   library: (kind: ElementKind, signal?: AbortSignal) => request<{ items: LibraryAsset[]; total: number }>(`assets?type=${kind}&page=1&limit=50`, { signal }),
 };
+
+/** Largest piece of a chunked music upload (under the web host's request limit). */
+const MUSIC_CHUNK = 3 * 1024 * 1024;
 
 export function filmErrorMessage(error: unknown): string {
   if (error instanceof FilmError) {

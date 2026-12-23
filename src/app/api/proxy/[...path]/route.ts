@@ -38,7 +38,7 @@ async function proxy(req: NextRequest, params: Params): Promise<NextResponse> {
   const isEditorUpload = req.method === "POST" && /^video-editor\/projects\/[^/]+\/assets$/.test(path)
   const isChatStream = req.method === "POST" && /^video-editor\/projects\/[^/]+\/ai-chat\/messages$/.test(path)
   // Chunked uploads: raw bytes (never decoded as text), one 5 MiB chunk per request.
-  const isUploadChunk = req.method === "PUT" && /^video-editor\/projects\/[^/]+\/uploads\/[^/]+\/chunks\/\d+$/.test(path)
+  const isUploadChunk = req.method === "PUT" && (/^video-editor\/projects\/[^/]+\/uploads\/[^/]+\/chunks\/\d+$/.test(path) || /^film\/episodes\/[^/]+\/music\/chunks\/\d+$/.test(path))
   let body: BodyInit | undefined
   if (isUploadChunk) {
     const maxChunk = 6 * 1024 * 1024
