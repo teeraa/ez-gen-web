@@ -2882,7 +2882,7 @@
 
 /* Voice lane: every generated dialogue line as a block that drags along its clip. */
 .tl {
-  --tl-rows: 26px 28px 64px 30px 28px 30px;
+  --tl-rows: 26px 28px 64px 30px 28px 28px 30px;
 }
 .tlVoice {
   position: absolute;
@@ -3124,3 +3124,45 @@
 .fsBar input { flex: 1; min-width: 0; accent-color: #fff; cursor: pointer; }
 .fsBar[data-idle="true"]:not(:has(:focus-visible)) { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .fsBar { transition: none; } }
+
+/* Sound-library sounds under shots: their own lane, with "+" on shots that have none. */
+.tlSound,
+.tlSoundAdd {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: hidden;
+  border-radius: 5px;
+  color: var(--f-text);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tlSound {
+  padding: 0 6px;
+  border: 0;
+  background: color-mix(in srgb, #12a594 28%, var(--f-card));
+}
+.tlSound > svg { flex: none; }
+.tlSound > span { overflow: hidden; text-overflow: ellipsis; }
+.tlSound:hover:not(:disabled) { background: color-mix(in srgb, #12a594 42%, var(--f-card)); }
+.tlSoundAdd {
+  justify-content: center;
+  padding: 0;
+  border: 1px dashed var(--f-border);
+  background: transparent;
+  color: var(--f-muted);
+}
+.tlSoundAdd:hover:not(:disabled) { border-color: #12a594; color: var(--f-text); }
+.tlSound:focus-visible,
+.tlSoundAdd:focus-visible { outline: 2px solid var(--f-primary); outline-offset: -1px; }
+.tlSound:disabled,
+.tlSoundAdd:disabled { opacity: 0.55; cursor: default; }
+
+.soundVol { display: inline-flex; align-items: center; gap: 8px; }
+.soundVol input { width: 140px; }
+.soundVol output { min-width: 42px; font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; }

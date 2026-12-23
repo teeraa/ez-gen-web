@@ -9,7 +9,7 @@ import s from "./sound-picker.module.css";
 
 const KINDS: { id: SoundKind; label: string }[] = [{ id: "sfx", label: "เอฟเฟกต์เสียง" }, { id: "music", label: "เพลง" }];
 
-export function SoundPicker({ chosen, onPick, onClose }: { chosen: string | null; onPick: (sound: SoundGeneration) => void; onClose: () => void }) {
+export function SoundPicker({ chosen, onPick, onClose }: { chosen: string | null; onPick: (sound: SoundGeneration) => void; /** Omit where the surrounding dialog has its own close button. */ onClose?: () => void }) {
   const [kind, setKind] = useState<SoundKind>("sfx");
   const [items, setItems] = useState<SoundGeneration[]>([]);
   const [total, setTotal] = useState(0);
@@ -51,12 +51,12 @@ export function SoundPicker({ chosen, onPick, onClose }: { chosen: string | null
   };
 
   return (
-    <div className={s.panel} role="dialog" aria-label="เลือกเสียงจากคลังเสียง" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}>
+    <div className={s.panel} role="dialog" aria-label="เลือกเสียงจากคลังเสียง" onKeyDown={(e) => { if (e.key === "Escape" && onClose) { e.stopPropagation(); onClose(); } }}>
       <div className={s.head}>
         <div className={s.tabs} role="tablist" aria-label="ชนิดเสียง">
           {KINDS.map((k) => <button key={k.id} type="button" role="tab" aria-selected={kind === k.id} onClick={() => switchKind(k.id)}>{k.label}</button>)}
         </div>
-        <button type="button" className={s.close} aria-label="ปิด" onClick={onClose}><X size={14} /></button>
+        {onClose && <button type="button" className={s.close} aria-label="ปิด" onClick={onClose}><X size={14} /></button>}
       </div>
       <div className={s.list} role="listbox" aria-label={KINDS.find((k) => k.id === kind)?.label}>
         {items.map((item) => (

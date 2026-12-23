@@ -25,6 +25,7 @@ import { MentionTextarea } from "./mention-textarea";
 import { MusicPreview, musicSpan } from "./music-preview";
 import { MusicBar } from "./music-bar";
 import { BlendPicker, BLEND_OPTIONS, type BlendOption } from "./blend-picker";
+import { SoundVolume } from "./sound-volume";
 import { SoundPicker } from "./sound-picker";
 import { DialoguePreview, type PlacedLine } from "./dialogue-preview";
 import { characterVoiceLabel } from "@/lib/voice-api";
@@ -83,6 +84,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const [blendScope, setBlendScope] = useState<"shot" | "all">("shot");
   // Shot whose sound-library picker is open.
   const [soundFor, setSoundFor] = useState<string | null>(null);
+  // Shot whose library sound is being set from the timeline (a dialog).
+  const [soundDialog, setSoundDialog] = useState<string | null>(null);
   // ↑/↓ in the chat box walks the messages sent before; null = editing a fresh message (kept in draft).
   const [history, setHistory] = useState<{ index: number; draft: string } | null>(null);
   // The shot picked for a chat edit; it is dropped from use once that shot no longer exists.
@@ -923,6 +926,41 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const len = Math.min(snd.seconds > 0 ? snd.seconds : shotLength(sh), shotLength(sh));
               return [{ key: `sound-${sh.id}-${snd.url.split("?")[0]}`, url: snd.url, at: starts[k], seconds: len, offset: 0, volume: snd.volume }];
             });
+            // The library sound under shot k: its volume, change and remove, and the picker. Shown in the
+            // shot drawer and, always with the picker open, in the dialog the timeline opens.
+            const soundControls = (k: number, dialog: boolean) => {
+              const shotId = shots[k]?.id;
+              const snd = shotId ? ep.shots.find((o) => o.id === shotId)?.sound ?? null : null;
+              const sb = !!shotId && busy.includes(`sound:${shotId}`);
+              const at = scenes.findIndex((g) => g.includes(k));
+              const where = `ฉาก ${at + 1} · ช็อต ${scenes[at].indexOf(k) + 1}`;
+              const commitVolume = (percent: number) => {
+                const volume = percent / 100;
+                if (shotId && snd && Math.abs(volume - snd.volume) > 0.004) void shotSound(shotId, { volume }, `ระดับเสียงจากคลัง ${where}: ${Math.round(volume * 100)}%`);
+              };
+              return (
+                <div className={x.soundLib}>
+                  <div className={x.soundRow}>
+                    <span className={x.soundLabel}><Volume2 size={14} aria-hidden /> เสียงจากคลัง</span>
+                    {snd ? <>
+                      <span className={x.soundName} title={snd.name}>{snd.name}<small>{snd.kind === "music" ? "เพลง" : "เอฟเฟกต์"}{snd.seconds > 0 ? ` · ${snd.seconds} วิ` : ""}</small></span>
+                      <SoundVolume key={`${snd.id}-${snd.volume}`} volume={snd.volume} disabled={sb} onCommit={commitVolume} />
+                      {!dialog && <button type="button" className={x.icon} disabled={sb} title="เปลี่ยนเสียง" aria-label="เปลี่ยนเสียงจากคลัง" onClick={() => setSoundFor(shotId ?? null)}><RefreshCw size={13} /></button>}
+                      <button type="button" className={x.icon} disabled={sb} title="เอาเสียงออก" aria-label="เอาเสียงจากคลังออก" onClick={() => shotId && shotSound(shotId, { remove: true }, `เอาเสียงจากคลังออกจาก ${where} แล้ว`)}><Trash2 size={13} /></button>
+                    </> : dialog ? <span className={x.soundName}><small>{sb ? "กำลังบันทึก…" : "ยังไม่ได้เลือกเสียง"}</small></span> : (
+                      <button type="button" className={x.addLine} disabled={!shotId || sb} onClick={() => setSoundFor(soundFor === shotId ? null : shotId ?? null)}>
+                        {sb ? <LoaderCircle size={14} className={f.spin} /> : <Plus size={14} />} เลือกจากคลังเสียง
+                      </button>
+                    )}
+                  </div>
+                  {shotId && (dialog || soundFor === shotId) && (
+                    <SoundPicker chosen={snd?.id ?? null} onClose={dialog ? undefined : () => setSoundFor(null)}
+                      onPick={(picked) => { setSoundFor(null); setSoundDialog(null); void shotSound(shotId, { soundId: picked.id }, `ใส่เสียง “${picked.prompt}” ใต้ ${where} แล้ว`); }} />
+                  )}
+                  <p className={x.hint}>{shotId ? "เล่นใต้ช็อตนี้ทั้งตอนพรีวิวและ export ตัดให้พอดีความยาวช็อต ไม่ต้องสร้างวิดีโอใหม่" : "บันทึกช็อตก่อน จึงใส่เสียงจากคลังได้"}</p>
+                </div>
+              );
+            };
             const moveShot = (from: number, to: number) => {
               if (to < 0 || to >= shots.length || from === to) return;
               setPlaying(false);
@@ -1224,41 +1262,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       <label className={x.field}>
                         <textarea aria-label="เสียงประกอบ" maxLength={600} disabled={lockedByVideo} value={shown(s.audio)} placeholder="เช่น เสียงฝีเท้าบนไม้ เสียงหอบ กลองศึกไกล ๆ" onChange={(e) => edit(i, { audio: e.target.value })} />
                       </label>
-                      {(() => {
-                        const shotId = s.id;
-                        const snd = shotId ? ep.shots.find((o) => o.id === shotId)?.sound ?? null : null;
-                        const sb = !!shotId && busy.includes(`sound:${shotId}`);
-                        const where = `ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`;
-                        const commitVolume = (el: HTMLInputElement) => {
-                          const volume = Number(el.value) / 100;
-                          if (shotId && snd && Math.abs(volume - snd.volume) > 0.004) void shotSound(shotId, { volume }, `ระดับเสียงจากคลัง ${where}: ${Math.round(volume * 100)}%`);
-                        };
-                        return (
-                          <div className={x.soundLib}>
-                            <div className={x.soundRow}>
-                              <span className={x.soundLabel}><Volume2 size={14} aria-hidden /> เสียงจากคลัง</span>
-                              {snd ? <>
-                                <span className={x.soundName} title={snd.name}>{snd.name}<small>{snd.kind === "music" ? "เพลง" : "เอฟเฟกต์"}{snd.seconds > 0 ? ` · ${snd.seconds} วิ` : ""}</small></span>
-                                <label className={x.soundVol} title="ระดับเสียง">
-                                  <input type="range" min={0} max={100} aria-label="ระดับเสียงจากคลัง" disabled={sb} key={`${snd.id}-${snd.volume}`} defaultValue={Math.round(snd.volume * 100)}
-                                    onPointerUp={(e) => commitVolume(e.currentTarget)} onKeyUp={(e) => commitVolume(e.currentTarget)} onBlur={(e) => commitVolume(e.currentTarget)} />
-                                </label>
-                                <button type="button" className={x.icon} disabled={sb} title="เปลี่ยนเสียง" aria-label="เปลี่ยนเสียงจากคลัง" onClick={() => setSoundFor(shotId ?? null)}><RefreshCw size={13} /></button>
-                                <button type="button" className={x.icon} disabled={sb} title="เอาเสียงออก" aria-label="เอาเสียงจากคลังออก" onClick={() => shotId && shotSound(shotId, { remove: true }, `เอาเสียงจากคลังออกจาก ${where} แล้ว`)}><Trash2 size={13} /></button>
-                              </> : (
-                                <button type="button" className={x.addLine} disabled={!shotId || sb} onClick={() => setSoundFor(soundFor === shotId ? null : shotId ?? null)}>
-                                  {sb ? <LoaderCircle size={14} className={f.spin} /> : <Plus size={14} />} เลือกจากคลังเสียง
-                                </button>
-                              )}
-                            </div>
-                            {shotId && soundFor === shotId && (
-                              <SoundPicker chosen={snd?.id ?? null} onClose={() => setSoundFor(null)}
-                                onPick={(picked) => { setSoundFor(null); void shotSound(shotId, { soundId: picked.id }, `ใส่เสียง “${picked.prompt}” ใต้ ${where} แล้ว`); }} />
-                            )}
-                            <p className={x.hint}>{shotId ? "เล่นใต้ช็อตนี้ทั้งตอนพรีวิวและ export ตัดให้พอดีความยาวช็อต ไม่ต้องสร้างวิดีโอใหม่" : "บันทึกช็อตก่อน จึงใส่เสียงจากคลังได้"}</p>
-                          </div>
-                        );
-                      })()}
+                      {soundControls(i, false)}
                     </section>
 
                     <section className={x.block} hidden={inspTab !== "shot"}>
@@ -1518,10 +1522,13 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     }}
                     shots={shots.map((sh, k) => {
                       const sc = scenes.findIndex((g) => g.includes(k));
+                      const snd = sh.id ? ep.shots.find((o) => o.id === sh.id)?.sound : null;
                       return {
                         key: sh.id ?? `new-${k}`, start: starts[k], seconds: shotLength(sh), full: sh.seconds, trimIn: sh.trimIn ?? 0, trimOut: sh.trimOut ?? 0, scene: sc, no: scenes[sc].indexOf(k) + 1, continues: sh.transition === "continue", blend: blends[k] ? `${filmBlendLabel(blends[k]!.name)} ${blends[k]!.seconds} วิ` : undefined,
                         state: stateOf(sh), label: `ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1} · ${sh.seconds} วินาที · ${STATE_LABEL[stateOf(sh)]}`, thumb: thumbOf(sh),
                         audio: shown(sh.audio), silent: sh.dialogue.length > 0 && !videoOf(sh)?.ambience && !(speech === "dub" && !videoOf(sh)),
+                        sound: snd ? { name: snd.name, volume: snd.volume, seconds: Math.min(snd.seconds > 0 ? snd.seconds : shotLength(sh), shotLength(sh)) } : null,
+                        soundBusy: !!sh.id && busy.includes(`sound:${sh.id}`), soundReady: !!sh.id && ep.shots.some((o) => o.id === sh.id),
                         cuts: filmHardCuts(sh.cuts), cutAt: filmCutTimes(sh.cuts, sh.seconds), targeted: !!sendTarget && scope === "shot" && sh.id === sendTarget,
                       };
                     })}
@@ -1530,6 +1537,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     onSelect={(k) => { setPlaying(false); seekTo(starts[k]); pick(k, "shot"); }}
                     onSelectScene={(n) => { setPlaying(false); seekTo(starts[scenes[n][0]]); pick(scenes[n][0], "scene"); }}
                     onSeek={seekTo}
+                    onSound={(k) => { setPlaying(false); seekTo(starts[k]); setSoundDialog(shots[k]?.id ?? null); }}
                     onInsertShot={(at) => { setPlaying(false); insertShot(at); }}
                     onInsertScene={(at) => { setPlaying(false); insertScene(at); }}
                     onAddMusic={() => musicInput.current?.click()}
@@ -1556,11 +1564,29 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
 ลากช็อต/ฉากเพื่อสลับลำดับ
 ลากขอบช็อตเพื่อตัดหัว-ท้าย
 ปุ่ม + ระหว่างช็อต/ฉากเพื่อแทรก
+ปุ่ม + ในแถวเสียงจากคลังเพื่อใส่เสียงใต้ช็อต กดที่เสียงเพื่อปรับหรือลบ
 ลากเพลงเพื่อย้าย ลากขอบเพลงเพื่อตัด
 Ctrl/⌘ + ล้อเมาส์เพื่อซูม
 Space เล่น/หยุด"><HelpCircle size={16} aria-hidden /></span>}
                   />
                 </div>
+
+                {soundDialog && shots.some((o) => o.id === soundDialog) && (() => {
+                  const k = shots.findIndex((o) => o.id === soundDialog);
+                  const sc = scenes.findIndex((g) => g.includes(k));
+                  const heading = `เสียงจากคลัง · ฉาก ${sc + 1} · ช็อต ${scenes[sc].indexOf(k) + 1}`;
+                  return (
+                    <CreateModal portal onClose={() => setSoundDialog(null)}>
+                      <div className={`${f.tokens} ${x.modal}`} role="dialog" aria-modal="true" aria-label={heading}>
+                        <header className={x.modalHead}>
+                          <h2>{heading}</h2>
+                          <button type="button" className={x.icon} aria-label="ปิด" onClick={() => setSoundDialog(null)}><X size={16} /></button>
+                        </header>
+                        {soundControls(k, true)}
+                      </div>
+                    </CreateModal>
+                  );
+                })()}
 
                 {exportOpen && (
                   <CreateModal portal onClose={() => setExportOpen(false)}>

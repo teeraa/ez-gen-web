@@ -5,7 +5,7 @@
 // (later shots ripple), and the music moves along the film with edges that cut its head and its
 // length. Ctrl/⌘ + wheel zooms; zoom and fit sit in the corner above the lane names.
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Blend, Link2, Maximize2, MessagesSquare, Minus, Music, Plus } from "lucide-react";
+import { Blend, Link2, Maximize2, MessagesSquare, Minus, Music, Plus, Volume2 } from "lucide-react";
 import { musicSpan } from "./music-preview";
 import x from "./film-work.module.css";
 
@@ -21,6 +21,10 @@ export interface TimelineShot {
   state: ShotState; label: string; thumb: ReactNode;
   /** Sound effects the model adds; silent shots (with dubbed dialogue) get none. */
   audio: string; silent: boolean;
+  /** The sound-library sound under the shot, from the shot's start; seconds is how long it plays. */
+  sound: { name: string; seconds: number; volume: number } | null;
+  /** The library sound is saving; an unsaved shot cannot take one yet. */
+  soundBusy: boolean; soundReady: boolean;
   /** Sub-shots inside the clip (hard cuts the model makes); 0 or 1 = one take. */
   cuts: number;
   /** Seconds into the clip of each hard cut; without it the cuts are spread evenly. */
@@ -43,7 +47,7 @@ export interface TimelineLine {
 }
 export interface TimelineScene { start: number; seconds: number; title: string; first: number; targeted: boolean }
 
-const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["voice", "เสียงพากย์"], ["audio", "เสียงประกอบ"], ["music", "เพลง"]] as const;
+const LANES = [["scene", "ฉาก"], ["video", "วิดีโอ"], ["voice", "เสียงพากย์"], ["audio", "เสียงประกอบ"], ["sound", "เสียงจากคลัง"], ["music", "เพลง"]] as const;
 const ZOOM_MIN = 8;
 const ZOOM_MAX = 64;
 const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z)));
@@ -87,7 +91,7 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, onSound, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
   /** Generated dialogue lines; dragging one moves it inside its clip without a new video. */
   lines?: TimelineLine[];
@@ -102,6 +106,8 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
   /** Music settings shown in the music lane's name cell, and a help tip for the corner. */
   musicTools?: ReactNode;
   help?: ReactNode;
+  /** Adds, changes or removes the library sound under shot `i`. */
+  onSound: (i: number) => void;
   onSelect: (i: number) => void; onSeek: (t: number) => void;
   /** A click on a scene's label: selects the whole scene. */
   onSelectScene?: (n: number) => void;
@@ -291,6 +297,26 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
                 {sh.silent ? "ไม่มีเสียงประกอบ (มีบทพูด)" : sh.audio}
               </button>
             ))}
+          </div>
+
+          <div className={x.tlLane} data-lane="sound">
+            {shots.map((sh, k) => {
+              const where = `ฉาก ${sh.scene + 1} · ช็อต ${sh.no}`;
+              const left = sh.start * zoom;
+              const width = sh.seconds * zoom;
+              if (sh.sound) return (
+                <button key={sh.key} type="button" className={x.tlSound} disabled={sh.soundBusy} style={{ left, width: Math.max(18, sh.sound.seconds * zoom) }}
+                  aria-label={`เสียงจากคลัง ${where}: ${sh.sound.name}`} title={`${sh.sound.name} · ${round(sh.sound.seconds)} วิ · ${Math.round(sh.sound.volume * 100)}% — กดเพื่อปรับเสียง เปลี่ยน หรือลบ`} onClick={() => onSound(k)}>
+                  <Volume2 size={11} aria-hidden /> <span>{sh.sound.name}</span>
+                </button>
+              );
+              return (
+                <button key={sh.key} type="button" className={x.tlSoundAdd} disabled={sh.soundBusy || !sh.soundReady} style={{ left: left + 2, width: Math.max(16, width - 4) }}
+                  aria-label={`เพิ่มเสียงจากคลังใต้ ${where}`} title={sh.soundReady ? `เพิ่มเสียงจากคลังใต้ ${where}` : "บันทึกช็อตก่อน จึงใส่เสียงจากคลังได้"} onClick={() => onSound(k)}>
+                  <Plus size={12} aria-hidden />{width >= 80 && <span>{sh.soundBusy ? "กำลังบันทึก…" : "เสียง"}</span>}
+                </button>
+              );
+            })}
           </div>
 
           <div className={x.tlLane} data-lane="music">
