@@ -13,6 +13,7 @@ import { ShotArt } from "@/components/director/shot-art";
 import { useConfirm } from "@/components/director/use-confirm";
 import { CreateModal } from "@/components/director/modal";
 import { FilmPlayer } from "./film-player";
+import { PlayerFullscreen } from "./player-fullscreen";
 import { FilmTimeline, type MusicPatch, type ShotState } from "./film-timeline";
 import { ElementEditor, type ElementEditorTarget } from "./element-editor";
 import { FilmExportPanel } from "./film-export-panel";
@@ -1020,7 +1021,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                 <div className={x.studioMain}>
                   {voiceBanner}
                   <div className={x.screen}>
-                    <div className={x.player} data-ratio={ep.aspectRatio} onClick={() => { if (hasClip) togglePlay(); }}>
+                    <div className={x.player} data-player tabIndex={-1} data-ratio={ep.aspectRatio} onClick={() => { if (hasClip) togglePlay(); }}>
                       {ep.music?.url && <MusicPreview url={ep.music.url} volume={musicVolume ?? ep.music.volume} start={ep.music.start} trimIn={ep.music.trimIn} span={musicSpan(ep.music)} playing={playing} time={time} seekToken={seek.token} />}
                       <DialoguePreview lines={[...placed, ...soundLines]} playing={playing} time={time} seekToken={seek.token} />
                       <FilmPlayer clips={clips} index={i} playing={playing} seek={seek} onIndex={setSel} onTime={setTime} onEnd={() => setPlaying(false)} label={`วิดีโอ ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`} />
@@ -1032,6 +1033,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                       )}
                       <span className={x.stageTag}>ฉาก {sceneOf + 1} · ช็อต {shotInScene} · {clock(Math.floor(time))}{v?.draft && v.status === "succeeded" && <b className={x.draftTag}>DRAFT 480p</b>}</span>
                       {active(v?.status) && <div className={x.progress}><i style={{ width: `${v?.progress ?? 0}%` }} /></div>}
+                      {hasClip && <PlayerFullscreen playing={playing} time={time} total={total} onToggle={togglePlay} onSeek={seekTo} onUnavailable={() => note("เบราว์เซอร์นี้ไม่อนุญาตให้เปิดเต็มจอ")} />}
                     </div>
                     {detailsOpen && typeof document !== "undefined" && createPortal(<div className={`${f.tokens} ${x.drawerLayer}`}>
                   <div className={x.drawerScrim} aria-hidden onMouseDown={() => showDetails(false)} />
