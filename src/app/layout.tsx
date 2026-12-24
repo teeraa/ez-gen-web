@@ -6,8 +6,8 @@ import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Agent Studio — สร้างตัวละครจากจินตนาการ",
-  description: "สร้างวิดีโอ AI ระดับภาพยนตร์จากข้อความและรูปภาพ เปลี่ยนจินตนาการให้เป็นการเคลื่อนไหวด้วย EZ-Gen Studio",
+  title: "StoryFlow Studio — สร้างตัวละครจากจินตนาการ",
+  description: "สร้างวิดีโอ AI ระดับภาพยนตร์จากข้อความและรูปภาพ เปลี่ยนจินตนาการให้เป็นการเคลื่อนไหวด้วย StoryFlow Studio",
 };
 
 export const viewport: Viewport = {

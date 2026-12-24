@@ -11,6 +11,8 @@ import { Turnstile } from "./turnstile"
 
 export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
   const [human, setHuman] = useState(false)
+  // Nothing on the page can be used before the human check has passed.
+  const locked = !!turnstileSiteKey && !human
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signUpAction, {})
   const errors = state.fieldErrors ?? {}
@@ -25,11 +27,12 @@ export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { googl
         </div>
       </div>
 
-      {google && <GoogleSignIn label="สมัครด้วย Google" next={next} />}
+      {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} form="signup-form" action="signup" attempt={state} onReady={setHuman} />}
+      {google && <GoogleSignIn label="สมัครด้วย Google" next={next} disabled={locked} />}
       {google && passwordSignup && <OrDivider />}
 
       {/* key resets the uncontrolled inputs' defaultValue after each server round-trip */}
-      {passwordSignup && <form key={`${state.name}|${state.email}`} action={formAction} className="flex flex-col gap-3.5">
+      {passwordSignup && <form key={`${state.name}|${state.email}`} id="signup-form" action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="ชื่อที่แสดง" name="name" autoComplete="name" required maxLength={100}
           defaultValue={state.name} error={errors.name} placeholder="เช่น Jordan Davis" />
@@ -40,8 +43,7 @@ export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { googl
         <Input label="ยืนยันรหัสผ่าน" name="confirm" type="password" autoComplete="new-password" required
           error={errors.confirm} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
-        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="signup" attempt={state} onReady={setHuman} />}
-        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || (!!turnstileSiteKey && !human)} icon={<UserPlus />} className="mt-1 w-full">
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || locked} icon={<UserPlus />} className="mt-1 w-full">
           สร้างบัญชี
         </Button>
         <p className="m-0 text-center text-[10px] leading-relaxed text-text-subtle">

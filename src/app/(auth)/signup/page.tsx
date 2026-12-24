@@ -2,7 +2,7 @@ import { Suspense } from "react"
 import { getAuthOptions } from "@/lib/auth/google"
 import { SignUpForm } from "@/components/auth/signup-form"
 
-export const metadata = { title: "สมัครสมาชิก — EZ-Gen Studio" }
+export const metadata = { title: "สมัครสมาชิก — StoryFlow Studio" }
 
 // Asks the API what is offered, so it streams behind Suspense under Cache Components.
 async function Form() {

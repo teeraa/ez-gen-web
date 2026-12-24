@@ -30,7 +30,8 @@ export function GoogleError() {
   return message ? <div className="mb-3.5"><ErrorNotice message={message} /></div> : null
 }
 
-export function GoogleSignIn({ label, next, note }: { label: string; next: string; note?: string }) {
+/** `disabled` holds the button back until the human check on the page has passed. */
+export function GoogleSignIn({ label, next, note, disabled }: { label: string; next: string; note?: string; disabled: boolean }) {
   const app = useSyncExternalStore(subscribe, inAppBrowser, () => "")
   const query = new URLSearchParams({ next })
   return (
@@ -42,6 +43,8 @@ export function GoogleSignIn({ label, next, note }: { label: string; next: strin
             ? <a href={`/signin?${query}&openExternalBrowser=1`}>เปิดในเบราว์เซอร์ของเครื่อง</a>
             : "กรุณาเปิดหน้านี้ใน Chrome หรือ Safari"}
         </p>
+      ) : disabled ? (
+        <a className="google-button" style={GOOGLE_ICON} role="link" aria-disabled="true">{label}</a>
       ) : (
         // A plain link: this leaves the app, and prefetching it would start a sign-in.
         <a className="google-button" style={GOOGLE_ICON} href={`/api/auth/google/start?${query}`}>{label}</a>

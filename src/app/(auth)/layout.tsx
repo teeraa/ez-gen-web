@@ -7,9 +7,9 @@ export default function AuthLayout({ children }: { children: ReactNode }) {
     <main className="auth-shell">
       <div className="auth-card">
         <div className="auth-brand">
-          <Link className="brand" href="/" aria-label="EZ-Gen Studio home">
+          <Link className="brand" href="/" aria-label="StoryFlow Studio home">
             <span className="brand-symbol"><Sparkles strokeWidth={1.6} /></span>
-            <span className="brand-name">AGENT <span>STUDIO</span></span>
+            <span className="brand-name">STORYFLOW <span>STUDIO</span></span>
           </Link>
         </div>
         {children}

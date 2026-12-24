@@ -11,6 +11,8 @@ import { Turnstile } from "./turnstile"
 
 export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
   const [human, setHuman] = useState(false)
+  // Nothing on the page can be used before the human check has passed.
+  const locked = !!turnstileSiteKey && !human
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signInAction, {})
   const [email, setEmail] = useState(state.email ?? "")
@@ -27,23 +29,23 @@ export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { googl
       </div>
 
       <GoogleError />
+      {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} form="signin-form" action="login" attempt={state} onReady={setHuman} />}
       {google && (
         <>
-          <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next}
+          <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked}
             note="ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก" />
           <OrDivider />
         </>
       )}
 
-      <form action={formAction} className="flex flex-col gap-3.5">
+      <form id="signin-form" action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="อีเมล" name="email" type="email" autoComplete="email" required
           value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
         <Input label="รหัสผ่าน" name="password" type="password" autoComplete="current-password" required
           value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
-        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="login" attempt={state} onReady={setHuman} />}
-        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || (!!turnstileSiteKey && !human)} icon={<LogIn />} className="mt-1 w-full">
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || locked} icon={<LogIn />} className="mt-1 w-full">
           เข้าสู่ระบบ
         </Button>
       </form>

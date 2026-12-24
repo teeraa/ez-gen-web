@@ -119,7 +119,7 @@ export function StudioNav({ user }: { user: SessionUser }) {
             <Sparkles strokeWidth={1.6} />
           </span>
           <span className="brand-name">
-            AGENT <span>STUDIO</span>
+            STORYFLOW <span>STUDIO</span>
           </span>
         </Link>
 

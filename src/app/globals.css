@@ -4647,7 +4647,12 @@ select:disabled {
   box-shadow: 0 6px 18px -8px rgb(26 115 232 / 0.6);
   transition: background-color 0.15s, transform 0.15s;
 }
-.google-button:hover {
+.google-button[aria-disabled="true"] {
+  opacity: 0.5;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.google-button:not([aria-disabled="true"]):hover {
   background-color: light-dark(#d2e3fc, #2a3a55);
   transform: translateY(-1px);
 }
@@ -4686,6 +4691,9 @@ select:disabled {
 }
 
 /* Cloudflare Turnstile: its box is 65px high, kept free so the form does not jump when it loads. */
+.turnstile {
+  margin-bottom: 16px;
+}
 .turnstile > div {
   min-height: 65px;
 }

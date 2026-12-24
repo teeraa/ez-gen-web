@@ -6,8 +6,8 @@ import { notFound } from "next/navigation"
 import { Download, Sparkles } from "lucide-react"
 import { getPublicShare, videoSize } from "@/lib/public-share"
 
-const TITLE = "สร้างด้วย AGENT STUDIO"
-const DESCRIPTION = "วิดีโอ AI ระดับภาพยนตร์จาก EZ-Gen Studio — สร้างวิดีโอของคุณเองได้ฟรี"
+const TITLE = "สร้างด้วย StoryFlow Studio"
+const DESCRIPTION = "วิดีโอ AI ระดับภาพยนตร์จาก StoryFlow Studio — สร้างวิดีโอของคุณเองได้ฟรี"
 // Permanent brand image: thumbnails are signed for 1h but LINE/Facebook cache previews much longer.
 const FALLBACK_IMAGE = "/og-share.png"
 
@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: PageProps<"/s/[token]">): Pro
       url: pageUrl,
       title: TITLE,
       description: DESCRIPTION,
-      siteName: "EZ-Gen Studio",
+      siteName: "StoryFlow Studio",
       // Dimensions are only known for the brand fallback; a thumbnail's size isn't in the API.
       images: [share.thumbnailUrl ? { url: image } : { url: image, width: 1200, height: 630 }],
       videos: [{ url: share.mediaUrl, secureUrl: share.mediaUrl, type: "video/mp4", width, height }],
@@ -83,9 +83,9 @@ export default function SharePage({ params }: PageProps<"/s/[token]">) {
   return (
     <main className="auth-shell">
       <div className="flex w-full max-w-[1100px] flex-col items-center gap-6">
-        <Link className="brand m-0" href="/" aria-label="EZ-Gen Studio home">
+        <Link className="brand m-0" href="/" aria-label="StoryFlow Studio home">
           <span className="brand-symbol"><Sparkles strokeWidth={1.6} /></span>
-          <span className="brand-name">EZ-GEN <span>STUDIO</span></span>
+          <span className="brand-name">STORYFLOW <span>STUDIO</span></span>
         </Link>
         <Suspense fallback={<div className="preview-frame aspect-video w-full max-w-3xl animate-pulse bg-white/[.03]" />}>
           <ShareContent params={params} />
