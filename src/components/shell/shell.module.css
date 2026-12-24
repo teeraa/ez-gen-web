@@ -239,7 +239,6 @@
 .frame:not([data-open="true"]) .label,
 .frame:not([data-open="true"]) .groupLabel,
 .frame:not([data-open="true"]) .brandText,
-.frame:not([data-open="true"]) .accountCopy,
 .frame:not([data-open="true"]) .signOut {
   opacity: 0;
   pointer-events: none;
@@ -492,7 +491,6 @@
   .frame .label,
   .frame .groupLabel,
   .frame .brandText,
-  .frame .accountCopy,
   .frame .signOut {
     opacity: 1 !important;
     pointer-events: auto !important;
