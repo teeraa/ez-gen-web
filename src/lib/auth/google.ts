@@ -8,6 +8,8 @@ const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export interface AuthOptions {
   passwordSignup: boolean;
   google: { clientId: string; redirectUrl: string } | null;
+  /** Null until FACEBOOK_* is set on the API; missing from an older API. */
+  facebook?: { appId: string; redirectUrl: string } | null;
   /** Cloudflare Turnstile's public key; empty = no human check. */
   turnstileSiteKey?: string;
 }

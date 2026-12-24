@@ -6,10 +6,11 @@ import { useSearchParams } from "next/navigation"
 import { UserPlus } from "lucide-react"
 import { signUpAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
+import { FacebookSignIn } from "./facebook-signin"
 import { GoogleSignIn, OrDivider } from "./google-signin"
 import { Turnstile } from "./turnstile"
 
-export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
+export function SignUpForm({ google, facebook, passwordSignup, turnstileSiteKey }: { google: boolean; facebook: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
   const [human, setHuman] = useState(false)
   // Nothing on the page can be used before the human check has passed.
   const locked = !!turnstileSiteKey && !human
@@ -28,8 +29,9 @@ export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { googl
       </div>
 
       {google && <GoogleSignIn label="สมัครด้วย Google" next={next} disabled={locked} />}
-      {google && passwordSignup && <OrDivider />}
-      {/* Without the form, the check still has to open the Google button. */}
+      {facebook && <FacebookSignIn label="สมัครด้วย Facebook" next={next} disabled={locked} />}
+      {(google || facebook) && passwordSignup && <OrDivider />}
+      {/* Without the form, the check still has to open the Google and Facebook buttons. */}
       {!passwordSignup && turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="signup" attempt={state} onReady={setHuman} />}
 
       {/* key resets the uncontrolled inputs' defaultValue after each server round-trip */}

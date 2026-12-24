@@ -6,10 +6,11 @@ import { useSearchParams } from "next/navigation"
 import { LogIn } from "lucide-react"
 import { signInAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
-import { GoogleError, GoogleSignIn, OrDivider } from "./google-signin"
+import { FacebookSignIn } from "./facebook-signin"
+import { GoogleSignIn, OrDivider, ProviderError } from "./google-signin"
 import { Turnstile } from "./turnstile"
 
-export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
+export function SignInForm({ google, facebook, passwordSignup, turnstileSiteKey }: { google: boolean; facebook: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
   const [human, setHuman] = useState(false)
   // Nothing on the page can be used before the human check has passed.
   const locked = !!turnstileSiteKey && !human
@@ -28,14 +29,13 @@ export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { googl
         </div>
       </div>
 
-      <GoogleError />
+      <ProviderError />
       {google && (
-        <>
-          <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked}
-            note="ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก" />
-          <OrDivider />
-        </>
+        <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked}
+          note="ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก" />
       )}
+      {facebook && <FacebookSignIn label="เข้าสู่ระบบด้วย Facebook" next={next} disabled={locked} />}
+      {(google || facebook) && <OrDivider />}
 
       <form action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
@@ -51,7 +51,7 @@ export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { googl
       </form>
 
       <p className="auth-switch">
-        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>{passwordSignup ? "สมัครสมาชิก" : "สมัครด้วย Google"}</Link>
+        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>{passwordSignup || facebook ? "สมัครสมาชิก" : "สมัครด้วย Google"}</Link>
       </p>
     </div>
   )

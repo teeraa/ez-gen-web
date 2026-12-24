@@ -95,7 +95,7 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, playhead, zoom, playing, canAdd, saving, addingSoundAt = null, musicRemoving, music, musicMovable, musicBusy, musicTools, help, sounds, canAddSound, onAddSound, onOpenSound, onSoundEdit, onPlayFrom, onSelect, onSelectLine, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
+export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, playhead, zoom, playing, canAdd, saving, addingSoundAt = null, musicRemoving, music, musicMovable, musicBusy, musicTools, help, sounds, canAddSound, onAddSound, onOpenSound, onSoundEdit, onPlayFrom, onSelect, onSelectLine, onSelectScene, onSeek, onInsertShot, onToggleContinue, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
   shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; playhead: FilmClock;
   /** Generated dialogue lines; dragging one moves it inside its clip without a new video. */
   lines?: TimelineLine[];
@@ -132,6 +132,8 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
   onSelectScene?: (n: number) => void;
   /** Inserts a shot before shot index `at` (shots.length = at the end), in the previous shot's scene. */
   onInsertShot: (at: number) => void;
+  /** Turns "start on the previous shot's last frame" on or off for shot `i`. */
+  onToggleContinue: (i: number) => void;
   /** Inserts a new scene before shot index `at`, which starts a scene (or is shots.length). */
   onInsertScene: (at: number) => void;
   onAddMusic: () => void;
@@ -183,6 +185,28 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
     fitted.current = true;
     zoomRef.current.onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
   }, [total]);
+  // The sidebar opening or closing changes the room: a film shown whole stays whole, otherwise the
+  // selected shot stays in view.
+  const view = useRef({ total, sel: cur });
+  useEffect(() => { view.current = { total, sel: cur }; });
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    let was = el.clientWidth;
+    const fitZoom = (w: number) => clampZoom(Math.floor((w - 24) / Math.max(view.current.total + 4, 10)));
+    const watch = new ResizeObserver(() => {
+      const now = el.clientWidth, { zoom: z, onZoom: set } = zoomRef.current, shot = view.current.sel;
+      if (now === was || now === 0) return;
+      const whole = was > 0 && z === fitZoom(was);
+      was = now;
+      if (whole) { set(fitZoom(now)); el.scrollLeft = 0; return; }
+      if (!shot) return;
+      const from = shot.start * z, to = (shot.start + shot.seconds) * z;
+      if (from < el.scrollLeft || to > el.scrollLeft + now) el.scrollLeft = Math.max(0, from - 24);
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
   // The zoom that shows the whole film.
   const fit = () => {
     const el = scroller.current;
@@ -341,6 +365,9 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
                 onChange={(v) => setTrim(k, side, v)} />
             )))}
             {!drag && shots.slice(1).map((sh, k) => (
+              <JoinButton key={`${sh.key}-join`} left={sh.start * zoom} on={sh.continues} disabled={!!saving || sh.state === "work"} from={`ฉาก ${shots[k].scene + 1} · ช็อต ${shots[k].no}`} onClick={() => onToggleContinue(k + 1)} />
+            ))}
+            {!drag && shots.slice(1).map((sh, k) => (
               <InsertButton key={sh.key} left={sh.start * zoom} disabled={!canAdd} label={`แทรกช็อตก่อนฉาก ${sh.scene + 1} · ช็อต ${sh.no}`} onClick={() => onInsertShot(k + 1)} />
             ))}
             <button type="button" className={x.tlAddScene} style={{ left: total * zoom + 6 }} disabled={!canAdd} onClick={() => onInsertShot(shots.length)}><Plus size={13} /> ช็อต</button>
@@ -348,7 +375,7 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
 
           <div className={x.tlLane} data-lane="voice">
             {lines.map((l, k) => (
-              <VoiceBlock key={l.key} line={l} row={lineStack.rows[k]} room={lineStack.room[k]} zoom={zoom} selected={l.shot === sel} movable={!!onMoveLine && !l.fixed}
+              <VoiceBlock key={l.key} line={l} row={lineStack.rows[k]} room={Math.min(lineStack.room[k], (shots[l.shot].start + shots[l.shot].seconds - l.clipStart - l.at) * zoom) - 3} zoom={zoom} selected={l.shot === sel} movable={!!onMoveLine && !l.fixed}
                 onDragging={(on) => setDrag(on ? { kind: "line", index: 0, dx: 0 } : null)}
                 onSelect={() => onSelectLine(l.shot)}
                 onMove={(at) => onMoveLine?.(l.shot, l.line, at, !!l.planned)}
@@ -403,13 +430,24 @@ function InsertButton({ left, label, disabled, onClick }: { left: number; label:
   );
 }
 
+/** The join before a shot: on = the shot starts on the last frame of the one before it. */
+function JoinButton({ left, on, disabled, from, onClick }: { left: number; on: boolean; disabled: boolean; from: string; onClick: () => void }) {
+  const label = `ต่อภาพจากช็อตก่อน (${from})`;
+  return (
+    <button type="button" className={x.tlJoin} style={{ left }} aria-pressed={on} disabled={disabled} aria-label={label}
+      title={on ? `${label} · เปิดอยู่ กดเพื่อปิด` : `${label} · ใช้เฟรมสุดท้ายเป็นภาพแรก กดเพื่อเปิด`}
+      onPointerDown={(e) => e.stopPropagation()} onClick={onClick}>
+      <Link2 size={11} aria-hidden />
+    </button>
+  );
+}
+
 function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick, onMove, onRemove }: BlockDrag & { k: number; shot: TimelineShot; zoom: number; selected: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void; onRemove?: () => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   const width = shot.seconds * zoom;
   return (
     <>
       {shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title={`รอยต่อ: ${shot.blend}`}><Blend size={10} aria-hidden /></span>}
-      {shot.continues && !shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
       <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา · Delete เพื่อลบ`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
         style={{ ...gapped(shot.start, shot.seconds, zoom), transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}
@@ -457,8 +495,8 @@ const LINE_ROWS_MAX = 3;
 const LINE_LABEL_PX = 84;
 
 /**
- * Where each dialogue line goes. A line is often shorter than its words, so its label runs on past the
- * block up to the next line (`room`, in px), and lines too close together share the lane in rows.
+ * Where each dialogue line goes. A line is often shorter than its words, so its block is
+ * widened to hold them, up to the next line (`room`, in px), and lines too close together share the lane in rows.
  */
 function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room: number[]; count: number } {
   const starts = lines.map((l) => (l.clipStart + l.at) * zoom);
@@ -646,7 +684,7 @@ function TrimHandle({ side, left, value, max, zoom, selected, label, onChange }:
  * whole line stays inside the clip); arrow keys nudge it by 10 ms, 100 ms with Shift. The move is
  * sent once, on release.
  */
-function VoiceBlock({ line, row, room, zoom, selected, movable, onDragging, onSelect, onMove, onPlaced }: { line: TimelineLine; row: number; /** Pixels until the next line in the same row. */ room: number; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void; /** Dropped at this second of its clip. */ onPlaced: (at: number) => void }) {
+function VoiceBlock({ line, row, room, zoom, selected, movable, onDragging, onSelect, onMove, onPlaced }: { line: TimelineLine; row: number; /** Pixels the block may take: until the next line in its row or the end of its shot. */ room: number; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void; /** Dropped at this second of its clip. */ onPlaced: (at: number) => void }) {
   const [dx, setDx] = useState(0);
   const clamp = (at: number) => Math.round(Math.min(line.max, Math.max(0, at)) * 1000) / 1000;
   const at = clamp(line.at + dx);
@@ -668,14 +706,17 @@ function VoiceBlock({ line, row, room, zoom, selected, movable, onDragging, onSe
     const next = clamp(line.at + (e.key === "ArrowLeft" ? -step : step));
     if (next !== line.at) onMove(next);
   };
-  const box = { left: (line.clipStart + at) * zoom, width: Math.max(6, line.seconds * zoom), top: 3 + row * LINE_ROW, zIndex: selected ? 2 : 1 };
-  const words = <span className={x.tlVoiceText} style={{ maxWidth: Math.max(12, Math.min(room - 4, Math.max(260, line.seconds * zoom)) - (line.fixed ? 18 : 10)) }}><b>{line.speaker}</b> {line.text}</span>;
+  const spoken = Math.max(6, line.seconds * zoom);
+  const box = { left: (line.clipStart + at) * zoom, width: "max-content", minWidth: spoken, maxWidth: Math.max(spoken, Math.min(room, 260)), top: 3 + row * LINE_ROW, zIndex: selected ? 2 : 1 };
+  const narrow = box.maxWidth < 30 || undefined;
+  // The darker part is how long the line is spoken; the rest only makes room for its words.
+  const words = <><i className={x.tlVoiceSpan} style={{ width: spoken }} aria-hidden /><span className={x.tlVoiceText}><b>{line.speaker}</b> {line.text}</span></>;
   // Spoken inside the video: only a mark of where it is said, nothing to press or move.
   if (line.fixed) {
-    return <span className={x.tlVoice} data-fixed style={box} title={`${line.speaker}: ${line.text}\nเสียงพูดในวิดีโอ ประมาณวินาทีที่ ${at.toFixed(1)} ของคลิป · เปลี่ยนเวลาต้องสร้างวิดีโอใหม่`}>{words}</span>;
+    return <span className={x.tlVoice} data-fixed data-narrow={narrow} style={box} title={`${line.speaker}: ${line.text}\nเสียงพูดในวิดีโอ ประมาณวินาทีที่ ${at.toFixed(1)} ของคลิป · เปลี่ยนเวลาต้องสร้างวิดีโอใหม่`}>{words}</span>;
   }
   return (
-    <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={line.planned || undefined}
+    <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={line.planned || undefined} data-narrow={narrow}
       style={box}
       title={`${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับทีละ 10 ms (Shift = 100 ms)`}
       aria-label={`บทพูด ${line.speaker} เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป`}

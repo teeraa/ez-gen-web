@@ -3,6 +3,6 @@ export const LEGAL = {
   service: "Story Flow",
   // TODO(owner): replace with a real inbox before publishing.
   contactEmail: "[อีเมลติดต่อ]",
-  updatedTh: "8 ธันวาคม 2569",
-  updatedEn: "December 8, 2026",
+  updatedTh: "24 ธันวาคม 2569",
+  updatedEn: "December 24, 2026",
 } as const;

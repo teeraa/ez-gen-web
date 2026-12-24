@@ -30,6 +30,14 @@ function Thai() {
         เราไม่ได้รับรหัสผ่าน Google และไม่เข้าถึง Gmail, Drive หรือข้อมูลอื่นในบัญชี Google คุณยกเลิกการเชื่อมต่อได้ในการตั้งค่าความปลอดภัยของบัญชี Google
       </p>
 
+      <h2>ข้อมูลจาก Facebook</h2>
+      <p>
+        เมื่อคุณเข้าสู่ระบบด้วย Facebook เราได้รับเฉพาะรหัสบัญชีสำหรับแอปของเรา ชื่อ อีเมล และข้อมูลโปรไฟล์สาธารณะที่คุณอนุญาต
+        และเก็บเฉพาะรหัสบัญชี ชื่อ และอีเมล เพื่อสร้างบัญชีและให้คุณเข้าสู่ระบบเท่านั้น เราไม่ได้รับรหัสผ่าน Facebook ไม่เข้าถึงโพสต์ ข้อความ หรือรายชื่อเพื่อน
+        และไม่โพสต์แทนคุณ คุณยกเลิกการเชื่อมต่อได้ในการตั้งค่า &ldquo;แอปและเว็บไซต์&rdquo; ของ Facebook และขอลบข้อมูลที่ได้จาก Facebook
+        ได้โดยส่งอีเมลจากอีเมลของบัญชีมาที่ {LEGAL.contactEmail}
+      </p>
+
       <h2>ข้อมูลจาก TikTok</h2>
       <p>เมื่อคุณเลือกเชื่อมต่อบัญชี TikTok และกดอนุญาตบนหน้าของ TikTok เราจะได้รับเฉพาะสิ่งที่คุณอนุญาต ได้แก่</p>
       <ul>
@@ -109,6 +117,15 @@ function English() {
         When you sign in with Google we receive only your account ID, name, email address and whether the email is verified, and use them only to
         create your account and sign you in. We never receive your Google password and have no access to Gmail, Drive or anything else in your Google
         account. You can remove the connection in your Google Account security settings.
+      </p>
+
+      <h2>Data from Facebook</h2>
+      <p>
+        When you log in with Facebook we receive only your account ID for our app, name, email address and the public profile information you
+        allow. We keep only the ID, name and email, and use them only to create your account and sign you in. We never receive your Facebook
+        password, have no access to your posts, messages or friends list, and never post for you. You can remove the connection in
+        Facebook&rsquo;s &ldquo;Apps and Websites&rdquo; settings. To have the data we got from Facebook deleted, email {LEGAL.contactEmail} from
+        your account&rsquo;s email address.
       </p>
 
       <h2>Data from TikTok</h2>

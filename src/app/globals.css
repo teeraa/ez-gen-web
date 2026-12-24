@@ -4663,6 +4663,19 @@ select:disabled {
   outline: 2px solid var(--purple-light);
   outline-offset: 2px;
 }
+.google-signin + .google-signin {
+  margin-top: 12px;
+}
+/* Log in with Facebook: the same button on a plain surface, so the two are told apart. */
+.facebook-button {
+  border-color: light-dark(#1877f2, #5a9bf8);
+  background-color: light-dark(#ffffff, #1c1e21);
+  color: light-dark(#0b57c2, #d6e6ff);
+  box-shadow: none;
+}
+.facebook-button:not([aria-disabled="true"]):hover {
+  background-color: light-dark(#eef4ff, #282c33);
+}
 .google-note {
   margin: 0;
   font-size: 13px;

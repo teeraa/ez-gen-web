@@ -2683,14 +2683,15 @@
 }
 
 /* ---------- Shot details as a sidebar ----------
-   The details take their room from the left of the clip; the timeline below keeps the full width. */
+   The details take their room from the left of the clip and the timeline, down to the bottom. */
 .studio {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas: "head" "main" "timeline";
 }
 .studio[data-details] {
-  grid-template-columns: clamp(300px, 36%, 400px) minmax(0, 1fr);
-  grid-template-areas: "inspector head" "inspector main" "timeline timeline";
+  /* The same width as the episode title above it, so the two divider lines meet. */
+  grid-template-columns: var(--insp-w) minmax(0, 1fr);
+  grid-template-areas: "inspector head" "inspector main" "inspector timeline";
 }
 .studio .sidebar {
   position: relative;
@@ -3374,3 +3375,60 @@
   .studio[data-details] .studioMain > .screen { min-height: 110px; }
   .studio[data-details] .makeBar { flex: none; }
 }
+
+/* The join between two shots: press to start the next one on the last frame of the one before. */
+.tlJoin {
+  position: absolute;
+  top: 50%;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
+  padding: 0;
+  border: 1px solid var(--f-border);
+  border-radius: 999px;
+  background: var(--f-card);
+  color: var(--f-muted);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.25);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.tlJoin[aria-pressed="true"] {
+  border-color: var(--f-primary);
+  background: var(--f-primary);
+  color: #fff;
+}
+.tlJoin:hover:not(:disabled),
+.tlJoin:focus-visible {
+  border-color: var(--f-primary);
+  transform: scale(1.2);
+}
+.tlJoin:hover:not(:disabled):not([aria-pressed="true"]) { color: var(--f-primary); }
+.tlJoin:focus-visible { outline: 2px solid var(--f-primary); outline-offset: 2px; }
+.tlJoin:disabled { cursor: not-allowed; opacity: 0.6; }
+/* The transition mark sits under it. */
+.tlLane[data-lane="video"] .tlJoint { top: auto; bottom: 1px; margin-top: 0; z-index: 5; }
+
+/* A line's words stay inside its block, and the block inside its shot; the whole line is in the tooltip. */
+.tlVoice { overflow: hidden; }
+.tlVoice[data-moving] { overflow: visible; }
+.tlVoiceText { position: relative; width: auto; white-space: nowrap; }
+.tlVoice { background: color-mix(in srgb, var(--f-primary) 7%, var(--f-card)); }
+.tlVoice[data-fixed] { background: color-mix(in srgb, var(--f-muted) 8%, var(--f-card)); }
+.tlVoiceSpan {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  max-width: 100%;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--f-primary) 24%, var(--f-card));
+}
+.tlVoice[data-planned] .tlVoiceSpan { background: color-mix(in srgb, var(--f-primary) 11%, var(--f-card)); }
+.tlVoice[data-fixed] .tlVoiceSpan { background: color-mix(in srgb, var(--f-muted) 26%, var(--f-card)); }
+.tlVoice[data-fixed]::before { z-index: 1; }
+.tlVoice[data-narrow] { padding: 0 2px; }
+.tlVoice[data-narrow]::before { display: none; }
+.tlShotText { max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

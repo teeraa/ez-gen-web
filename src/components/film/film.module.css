@@ -19,7 +19,7 @@
 /* ภาพยนตร์ (concept) — chat on the left, film result on the right. Same quiet-blue tokens as the workbench. */
 .root {
   /* Shared width of the shot inspector and the episode-title cell above it, so their divider lines up. */
-  --insp-w: 360px;
+  --insp-w: 400px;
 
   /* Full-bleed workspace: the film result fills the page, the assistant docks on the right. */
   display: grid;
@@ -34,7 +34,7 @@
 @media (min-width: 981px) and (max-width: 1500px) {
   .root {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 330px);
-    --insp-w: 290px;
+    --insp-w: 320px;
   }
 }
 /* The studio page area pads and centers its content; this page uses the whole area instead.
@@ -373,7 +373,8 @@
   background: var(--f-card-2);
 }
 .stage {
-  flex: 1 0 150px;
+  flex: 1 1 150px;
+  min-width: 130px;
   display: flex;
   align-items: center;
   gap: 10px;

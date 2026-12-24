@@ -11,6 +11,12 @@ const ERRORS: Record<string, string> = {
   google_unverified: "บัญชี Google นี้ยังไม่ได้ยืนยันอีเมล กรุณายืนยันกับ Google ก่อน",
   google_not_linked: "อีเมลนี้มีบัญชีอยู่แล้วและผูกกับ Google บัญชีนี้ไม่ได้ กรุณาเข้าสู่ระบบด้วยวิธีเดิม",
   google_failed: "เข้าสู่ระบบด้วย Google ไม่สำเร็จ กรุณาลองอีกครั้ง",
+  facebook_unavailable: "ยังไม่ได้เปิดใช้การเข้าสู่ระบบด้วย Facebook",
+  facebook_expired: "การเข้าสู่ระบบหมดเวลาหรือเริ่มจากหน้าอื่น กรุณากดเข้าสู่ระบบด้วย Facebook อีกครั้ง",
+  facebook_cancelled: "ยกเลิกการเข้าสู่ระบบด้วย Facebook แล้ว",
+  facebook_no_email: "ไม่ได้รับอีเมลจาก Facebook กรุณาลองอีกครั้งและอนุญาตให้แชร์อีเมล ถ้าบัญชี Facebook ไม่มีอีเมล กรุณาใช้วิธีอื่น",
+  facebook_not_linked: "อีเมลนี้มีบัญชีอยู่แล้ว กรุณาเข้าสู่ระบบด้วยวิธีเดิม",
+  facebook_failed: "เข้าสู่ระบบด้วย Facebook ไม่สำเร็จ กรุณาลองอีกครั้ง",
   rate_limited: "เข้าสู่ระบบบ่อยเกินไป กรุณารอสักครู่แล้วลองอีกครั้ง",
 }
 
@@ -23,8 +29,8 @@ const IN_APP = /\bLine\/|FBAN|FBAV|FB_IAB|Instagram|musical_ly|BytedanceWebview|
 const subscribe = () => () => {}
 const inAppBrowser = () => IN_APP.test(navigator.userAgent) ? (/\bLine\//i.test(navigator.userAgent) ? "line" : "app") : ""
 
-/** Why the last Google sign-in did not work, from the address the callback sent the browser to. */
-export function GoogleError() {
+/** Why the last Google or Facebook sign-in did not work, from the address the callback sent the browser to. */
+export function ProviderError() {
   const code = useSearchParams().get("error")
   const message = code ? ERRORS[code] : undefined
   return message ? <div className="mb-3.5"><ErrorNotice message={message} /></div> : null

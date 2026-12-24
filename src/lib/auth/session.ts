@@ -7,7 +7,7 @@ export interface SessionUser {
   email: string;
   plan: string;
   role: string;
-  /** False for accounts that only sign in with Google. */
+  /** False for accounts that only sign in with Google or Facebook. */
   hasPassword?: boolean;
 }
 export async function getCurrentUser(): Promise<SessionUser | null> {

@@ -103,6 +103,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   // Shot details open as a sidebar beside the clip (a click on a shot, the shot-bar buttons, or
   // adding a shot); the timeline keeps its full width, so it never jumps under the pointer.
   const [detailsOpen, showDetails] = useState(false);
+  /** How a shot opened before the timeline's join button made it continue the previous one. */
+  const openedAs = useRef(new Map<string, ShotDraft["transition"]>());
   // Sidebar sections the user opened or closed; the long directions start closed.
   const [folds, setFolds] = useState<Record<string, boolean>>({ what: false });
   const fold = (id: string) => ({ open: folds[id] ?? true, onToggle: () => setFolds((m) => ({ ...m, [id]: !(m[id] ?? true) })) });
@@ -1556,6 +1558,14 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                     onAddSound={() => { setPlaying(false); setSoundDialog({ at: Math.round(Math.min(playhead.get(), Math.max(0, total - 1)) * 10) / 10 }); }}
                     onOpenSound={(id) => { setPlaying(false); setSoundDialog({ id }); }}
                     onSoundEdit={(id, patch) => changeSound(id, patch)}
+                    onToggleContinue={(k) => {
+                      setPlaying(false);
+                      const sh = shots[k], key = sh.id ?? `new-${k}`;
+                      // Turning it off goes back to how the shot opened before (a new scene or a new angle).
+                      if (sh.transition === "continue") { edit(k, { transition: openedAs.current.get(key) ?? "angle" }); return; }
+                      openedAs.current.set(key, sh.transition);
+                      edit(k, { transition: "continue" });
+                    }}
                     onInsertShot={(at) => { setPlaying(false); insertShot(at); }}
                     onInsertScene={(at) => { setPlaying(false); insertScene(at); }}
                     onAddMusic={() => musicInput.current?.click()}
