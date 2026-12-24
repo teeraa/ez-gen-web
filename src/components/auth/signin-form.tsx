@@ -6,8 +6,9 @@ import { useSearchParams } from "next/navigation"
 import { LogIn } from "lucide-react"
 import { signInAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
+import { GoogleError, GoogleSignIn, OrDivider } from "./google-signin"
 
-export function SignInForm() {
+export function SignInForm({ google, passwordSignup }: { google: boolean; passwordSignup: boolean }) {
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signInAction, {})
   const [email, setEmail] = useState(state.email ?? "")
@@ -23,6 +24,15 @@ export function SignInForm() {
         </div>
       </div>
 
+      <GoogleError />
+      {google && (
+        <>
+          <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next}
+            note="ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก" />
+          <OrDivider />
+        </>
+      )}
+
       <form action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="อีเมล" name="email" type="email" autoComplete="email" required
@@ -36,7 +46,7 @@ export function SignInForm() {
       </form>
 
       <p className="auth-switch">
-        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>สมัครสมาชิก</Link>
+        ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>{passwordSignup ? "สมัครสมาชิก" : "สมัครด้วย Google"}</Link>
       </p>
     </div>
   )

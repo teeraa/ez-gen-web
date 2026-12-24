@@ -6,8 +6,9 @@ import { useSearchParams } from "next/navigation"
 import { UserPlus } from "lucide-react"
 import { signUpAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
+import { GoogleSignIn, OrDivider } from "./google-signin"
 
-export function SignUpForm() {
+export function SignUpForm({ google, passwordSignup }: { google: boolean; passwordSignup: boolean }) {
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signUpAction, {})
   const errors = state.fieldErrors ?? {}
@@ -22,8 +23,11 @@ export function SignUpForm() {
         </div>
       </div>
 
+      {google && <GoogleSignIn label="สมัครด้วย Google" next={next} />}
+      {google && passwordSignup && <OrDivider />}
+
       {/* key resets the uncontrolled inputs' defaultValue after each server round-trip */}
-      <form key={`${state.name}|${state.email}`} action={formAction} className="flex flex-col gap-3.5">
+      {passwordSignup && <form key={`${state.name}|${state.email}`} action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="ชื่อที่แสดง" name="name" autoComplete="name" required maxLength={100}
           defaultValue={state.name} error={errors.name} placeholder="เช่น Jordan Davis" />
@@ -40,7 +44,7 @@ export function SignUpForm() {
         <p className="m-0 text-center text-[10px] leading-relaxed text-text-subtle">
           บัญชีและผลงานถูกบันทึกอย่างปลอดภัยในสตูดิโอของคุณ
         </p>
-      </form>
+      </form>}
 
       <p className="auth-switch">
         มีบัญชีอยู่แล้ว? <Link href={`/signin${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>เข้าสู่ระบบ</Link>

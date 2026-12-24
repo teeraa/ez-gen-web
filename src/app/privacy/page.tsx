@@ -24,6 +24,12 @@ function Thai() {
         <li>คุกกี้ที่จำเป็นสำหรับการเข้าสู่ระบบ และค่าที่เก็บในเบราว์เซอร์ เช่น โหมดสว่างหรือมืด</li>
       </ul>
 
+      <h2>ข้อมูลจาก Google</h2>
+      <p>
+        เมื่อคุณเข้าสู่ระบบด้วย Google เราได้รับเฉพาะรหัสบัญชี ชื่อ อีเมล และสถานะการยืนยันอีเมลของคุณ เพื่อสร้างบัญชีและให้คุณเข้าสู่ระบบเท่านั้น
+        เราไม่ได้รับรหัสผ่าน Google และไม่เข้าถึง Gmail, Drive หรือข้อมูลอื่นในบัญชี Google คุณยกเลิกการเชื่อมต่อได้ในการตั้งค่าความปลอดภัยของบัญชี Google
+      </p>
+
       <h2>ข้อมูลจาก TikTok</h2>
       <p>เมื่อคุณเลือกเชื่อมต่อบัญชี TikTok และกดอนุญาตบนหน้าของ TikTok เราจะได้รับเฉพาะสิ่งที่คุณอนุญาต ได้แก่</p>
       <ul>
@@ -96,6 +102,13 @@ function English() {
         <li>Usage data such as job history, quota used and error logs, to keep the service running.</li>
         <li>Cookies needed to keep you signed in, and browser settings such as light or dark mode.</li>
       </ul>
+
+      <h2>Data from Google</h2>
+      <p>
+        When you sign in with Google we receive only your account ID, name, email address and whether the email is verified, and use them only to
+        create your account and sign you in. We never receive your Google password and have no access to Gmail, Drive or anything else in your Google
+        account. You can remove the connection in your Google Account security settings.
+      </p>
 
       <h2>Data from TikTok</h2>
       <p>When you choose to connect your TikTok account and approve access on TikTok, we receive only what you approve:</p>

@@ -4618,3 +4618,69 @@ select:disabled {
   background-image: none !important;
   padding-right: 30px !important;
 }
+
+/* Sign in with Google */
+.google-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  text-align: center;
+}
+.google-signin small {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+/* Tinted blue with a blue edge: stands out, and is not taken for the solid button of the form. */
+.google-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 50px;
+  padding: 0 48px;
+  border: 2px solid light-dark(#1a73e8, #8ab4f8);
+  border-radius: 999px;
+  background: light-dark(#e8f0fe, #1f2a3d) no-repeat 20px center / 20px 20px;
+  color: light-dark(#174ea6, #d2e3fc);
+  font-size: 16px;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -8px rgb(26 115 232 / 0.6);
+  transition: background-color 0.15s, transform 0.15s;
+}
+.google-button:hover {
+  background-color: light-dark(#d2e3fc, #2a3a55);
+  transform: translateY(-1px);
+}
+.google-button:active {
+  transform: none;
+}
+.google-button:focus-visible {
+  outline: 2px solid var(--purple-light);
+  outline-offset: 2px;
+}
+.google-note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.google-note a {
+  color: var(--purple-light);
+  font-weight: 600;
+  text-decoration: underline;
+}
+.auth-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+.auth-or::before,
+.auth-or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.25;
+}

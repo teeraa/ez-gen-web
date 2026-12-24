@@ -9,7 +9,7 @@ async function SettingsContent() {
   const user = await getCurrentUser();
   if (!user) redirect("/api/auth/expired");
   const balance = await getPointsBalance(user);
-  return <SettingsView user={{ name: user.name, email: user.email, plan: user.plan, role: user.role }} balance={balance} />;
+  return <SettingsView user={{ name: user.name, email: user.email, plan: user.plan, role: user.role, hasPassword: user.hasPassword ?? true }} balance={balance} />;
 }
 
 export default function Settings() {

@@ -1,12 +1,19 @@
 import { Suspense } from "react"
+import { getAuthOptions } from "@/lib/auth/google"
 import { SignUpForm } from "@/components/auth/signup-form"
 
 export const metadata = { title: "สมัครสมาชิก — EZ-Gen Studio" }
 
+// Asks the API what is offered, so it streams behind Suspense under Cache Components.
+async function Form() {
+  const options = await getAuthOptions()
+  return <SignUpForm google={!!options?.google} passwordSignup={options?.passwordSignup ?? true} />
+}
+
 export default function SignUpPage() {
   return (
     <Suspense>
-      <SignUpForm />
+      <Form />
     </Suspense>
   )
 }

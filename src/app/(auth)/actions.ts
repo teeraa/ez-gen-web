@@ -142,6 +142,9 @@ export async function changePasswordAction(
       const payload = await response.json().catch(() => null);
       return { error: payload?.message ?? "เปลี่ยนรหัสผ่านไม่สำเร็จ" };
     }
+    // The change signed out every device; this one goes on with the new session it was given.
+    const { payload } = await response.json();
+    if (payload?.accessToken) await startSession(payload.accessToken, payload.expiresAt);
   } catch {
     return { error: "เปลี่ยนรหัสผ่านไม่สำเร็จ กรุณาลองอีกครั้ง" };
   }

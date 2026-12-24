@@ -11,7 +11,7 @@ import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import c from "@/components/creative/collection.module.css";
 
-export interface SettingsUser { name: string; email: string; plan: string; role: string }
+export interface SettingsUser { name: string; email: string; plan: string; role: string; /** False when the account only signs in with Google. */ hasPassword: boolean }
 export interface SettingsBalance { points: number; plan: string; unavailable: boolean }
 
 const SECTIONS = [
@@ -91,8 +91,8 @@ export function SettingsView({ user, balance }: { user: SettingsUser; balance: S
           </section>
 
           <section id="security" className={c.card} aria-labelledby="security-title">
-            <div className={c.cardHead}><h2 id="security-title">ความปลอดภัย</h2><p>เปลี่ยนรหัสผ่านที่ใช้เข้าสู่ระบบ</p></div>
-            <div className={c.formBody}><ChangePasswordForm /></div>
+            <div className={c.cardHead}><h2 id="security-title">ความปลอดภัย</h2><p>{user.hasPassword ? "เปลี่ยนรหัสผ่านที่ใช้เข้าสู่ระบบ อุปกรณ์อื่นที่เข้าสู่ระบบไว้จะถูกออกจากระบบ" : "บัญชีนี้เข้าสู่ระบบด้วย Google จึงไม่มีรหัสผ่านในระบบของเรา"}</p></div>
+            {user.hasPassword && <div className={c.formBody}><ChangePasswordForm /></div>}
           </section>
 
           <section id="appearance" className={c.card} aria-labelledby="appearance-title">

@@ -7,6 +7,8 @@ export interface SessionUser {
   email: string;
   plan: string;
   role: string;
+  /** False for accounts that only sign in with Google. */
+  hasPassword?: boolean;
 }
 export async function getCurrentUser(): Promise<SessionUser | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
