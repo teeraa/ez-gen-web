@@ -37,7 +37,7 @@ export function ProviderError() {
 }
 
 /** `disabled` holds the button back until the human check on the page has passed. */
-export function GoogleSignIn({ label, next, note, disabled }: { label: string; next: string; note?: string; disabled: boolean }) {
+export function GoogleSignIn({ label, next, disabled }: { label: string; next: string; disabled: boolean }) {
   const app = useSyncExternalStore(subscribe, inAppBrowser, () => "")
   const query = new URLSearchParams({ next })
   return (
@@ -55,7 +55,6 @@ export function GoogleSignIn({ label, next, note, disabled }: { label: string; n
         // A plain link: this leaves the app, and prefetching it would start a sign-in.
         <a className="google-button" style={GOOGLE_ICON} href={`/api/auth/google/start?${query}`}>{label}</a>
       )}
-      {note && <small>{note}</small>}
     </div>
   )
 }

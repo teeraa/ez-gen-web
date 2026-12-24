@@ -4626,10 +4626,16 @@ select:disabled {
   gap: 8px;
   text-align: center;
 }
-.google-signin small {
+/* What Google sign-in does to an older account, at the bottom of the card. */
+.auth-note {
+  margin: 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, light-dark(#e3e3e6, #333338));
   color: var(--muted);
-  font-size: 11px;
-  line-height: 1.5;
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  text-wrap: balance;
 }
 /* Tinted blue with a blue edge: stands out, and is not taken for the solid button of the form. */
 .google-button {

@@ -30,10 +30,7 @@ export function SignInForm({ google, facebook, passwordSignup, turnstileSiteKey 
       </div>
 
       <ProviderError />
-      {google && (
-        <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked}
-          note="ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก" />
-      )}
+      {google && <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked} />}
       {facebook && <FacebookSignIn label="เข้าสู่ระบบด้วย Facebook" next={next} disabled={locked} />}
       {(google || facebook) && <OrDivider />}
 
@@ -53,6 +50,9 @@ export function SignInForm({ google, facebook, passwordSignup, turnstileSiteKey 
       <p className="auth-switch">
         ยังไม่มีบัญชี? <Link href={`/signup${next !== "/studio/dashboard" ? `?next=${encodeURIComponent(next)}` : ""}`}>{passwordSignup || facebook ? "สมัครสมาชิก" : "สมัครด้วย Google"}</Link>
       </p>
+      {google && (
+        <p className="auth-note">เมื่อเข้าสู่ระบบด้วย Google: ถ้าเคยใช้รหัสผ่านกับอีเมลเดียวกัน บัญชีเดิมจะเปลี่ยนมาเข้าด้วย Google และรหัสผ่านเดิมจะใช้ไม่ได้อีก</p>
+      )}
     </div>
   )
 }
