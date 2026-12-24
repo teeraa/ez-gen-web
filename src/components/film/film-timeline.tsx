@@ -5,8 +5,10 @@
 // (later shots ripple), and the music moves along the film with edges that cut its head and its
 // length. Ctrl/⌘ + wheel zooms; zoom and fit sit in the corner above the lane names.
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { Blend, Link2, Maximize2, MessagesSquare, Minus, Music, Plus, Volume2 } from "lucide-react";
+import { Blend, Link2, LoaderCircle, Maximize2, MessagesSquare, Minus, Music, Plus, Volume2 } from "lucide-react";
 import { MUSIC_FADE_MAX, musicFades, musicSpan } from "./music-preview";
+import type { FilmClock } from "./film-clock";
+import f from "./film.module.css";
 import x from "./film-work.module.css";
 
 export type ShotState = "done" | "draft" | "stale" | "work" | "error" | "idle";
@@ -50,13 +52,17 @@ const clampZoom = (z: number) => Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.roun
 const round = (n: number) => Math.round(n * 10) / 10;
 const fmt = (sec: number) => `${Math.floor(sec / 60)}:${String(Math.floor(sec % 60)).padStart(2, "0")}`;
 const DRAG_PX = 5;
+const SCRUB_MS = 90;
+/** Space left between two shots (and two scenes), so where one ends is easy to see. */
+const GAP_PX = 6;
+const gapped = (start: number, seconds: number, zoom: number) => ({ left: start * zoom + GAP_PX / 2, width: Math.max(4, seconds * zoom - GAP_PX) });
 
 type Drag = { kind: "shot" | "scene" | "music" | "line"; index: number; dx: number };
 
 /** The music as the timeline edits it: where it starts on the film, its trimmed head and its length (0 = to the end). */
 export interface TimelineMusic { name: string; seconds: number; volume: number; start: number; trimIn: number; length: number; /** Seconds; null = automatic. */ fadeIn?: number | null; fadeOut?: number | null }
 /** A library sound on the film, edited like the music. */
-export interface TimelineSound extends TimelineMusic { id: string; busy: boolean }
+export interface TimelineSound extends TimelineMusic { id: string; busy: boolean; removing?: boolean }
 export type MusicPatch = Partial<Pick<TimelineMusic, "start" | "trimIn" | "length"> & { fadeIn: number; fadeOut: number }>;
 
 /** Pointer handlers that report a horizontal drag in seconds, or a click when it never moved. */
@@ -89,14 +95,23 @@ function useDragX(zoom: number, on: { start?: () => boolean; move: (sec: number)
   };
 }
 
-export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, time, zoom, playing, canAdd, music, musicMovable, musicBusy, musicTools, help, sounds, canAddSound, onAddSound, onOpenSound, onSoundEdit, onSelect, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
-  shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; time: number;
+export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel, playhead, zoom, playing, canAdd, saving, addingSoundAt = null, musicRemoving, music, musicMovable, musicBusy, musicTools, help, sounds, canAddSound, onAddSound, onOpenSound, onSoundEdit, onPlayFrom, onSelect, onSelectLine, onSelectScene, onSeek, onInsertShot, onInsertScene, onAddMusic, onTrim, onMoveShot, onMoveScene, onRemoveShot, onMusic, onZoom }: {
+  shots: TimelineShot[]; scenes: TimelineScene[]; total: number; sel: number; playhead: FilmClock;
   /** Generated dialogue lines; dragging one moves it inside its clip without a new video. */
   lines?: TimelineLine[];
   /** Saves a moved line: its new start in seconds from the clip start. */
   onMoveLine?: (shot: number, line: number, at: number, planned: boolean) => void;
   /** Pixels per second. */
   zoom: number; playing: boolean; canAdd: boolean;
+  /** The shots are being saved: they cannot change until the server answers. */
+  saving?: boolean;
+  /** A library sound is being added at this second. */
+  addingSoundAt?: number | null;
+  musicRemoving?: boolean;
+  /** An audio block was dropped at this second of the film: play from there. */
+  onPlayFrom: (t: number) => void;
+  /** A click on a dialogue line that can be moved. */
+  onSelectLine: (shot: number) => void;
   music: TimelineMusic | null;
   musicMovable: boolean;
   /** The music is uploading or saving. */
@@ -180,24 +195,68 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
     const el = scroller.current;
     const next = clampZoom(zoom * factor);
     if (next === zoom) return;
+    const time = playhead.get();
     const px = el ? time * zoom - el.scrollLeft : 0;
     onZoom(next);
     if (el) requestAnimationFrame(() => { el.scrollLeft = Math.max(0, time * next - px); });
   };
 
-  // Keep the playhead in view while playing.
+  // The pin moves every frame while playing: it is moved here directly, without a React render, and
+  // kept in view (unless the user is holding it).
+  const pin = useRef<HTMLDivElement>(null);
+  const ruler = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = scroller.current;
-    if (!el || !playing) return;
-    const at = time * zoom;
-    if (at < el.scrollLeft + 24 || at > el.scrollLeft + el.clientWidth - 48) el.scrollLeft = Math.max(0, at - 48);
-  }, [time, zoom, playing]);
+    const place = () => {
+      const time = playhead.get();
+      const el = scroller.current;
+      if (pin.current) pin.current.style.transform = `translateX(${time * zoom}px)`;
+      const now = String(Math.round(time));
+      if (ruler.current && ruler.current.getAttribute("aria-valuenow") !== now) {
+        ruler.current.setAttribute("aria-valuenow", now);
+        ruler.current.setAttribute("aria-valuetext", `${fmt(time)} จาก ${fmt(total)}`);
+      }
+      if (!el || !playing || scrubbing.current) return;
+      const at = time * zoom;
+      if (at < el.scrollLeft + 24 || at > el.scrollLeft + el.clientWidth - 48) el.scrollLeft = Math.max(0, at - 48);
+    };
+    place();
+    return playhead.subscribe(place);
+  }, [playhead, zoom, playing, total]);
 
-  const seekAt = (clientX: number) => {
+  // Holding the pin or the ruler: the pin follows the pointer at once, and the picture and sound
+  // follow a few times a second (every pointer event would leave the video seeking without end).
+  // The film keeps playing from wherever the pin is.
+  const seekTimer = useRef(0);
+  const latestSeek = useRef(onSeek);
+  useEffect(() => { latestSeek.current = onSeek; });
+  useEffect(() => () => { window.clearTimeout(seekTimer.current); playhead.hold(false); }, [playhead]);
+  const scrubTo = (clientX: number) => {
     const el = scroller.current;
     if (!el) return;
     const left = el.getBoundingClientRect().left - el.scrollLeft;
-    onSeek(Math.min(total, Math.max(0, (clientX - left) / zoom)));
+    playhead.set(Math.min(total, Math.max(0, (clientX - left) / zoom)));
+    if (!seekTimer.current) seekTimer.current = window.setTimeout(() => { seekTimer.current = 0; latestSeek.current(playhead.get()); }, SCRUB_MS);
+  };
+  const scrub = {
+    onPointerDown: (e: ReactPointerEvent) => {
+      if (e.button !== 0) return;
+      e.stopPropagation();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      scrubbing.current = true;
+      playhead.hold(true);
+      scrubTo(e.clientX);
+    },
+    onPointerMove: (e: ReactPointerEvent) => { if (scrubbing.current) scrubTo(e.clientX); },
+    onPointerUp: () => endScrub(),
+    onPointerCancel: () => endScrub(),
+  };
+  const endScrub = () => {
+    if (!scrubbing.current) return;
+    scrubbing.current = false;
+    window.clearTimeout(seekTimer.current);
+    seekTimer.current = 0;
+    playhead.hold(false);
+    onSeek(playhead.get());
   };
   // Trims keep at least one second of the clip.
   const setTrim = (k: number, side: "in" | "out", value: number) => {
@@ -220,11 +279,12 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
   };
   const shotTo = drag?.kind === "shot" ? dropIndex(shots, drag.index, drag.dx) : -1;
   const sceneTo = drag?.kind === "scene" ? dropIndex(scenes, drag.index, drag.dx) : -1;
+  const lineStack = stackLines(lines, zoom);
   const marker = drag?.kind === "shot" && shotTo !== drag.index ? dropAt(shots, drag.index, shotTo)
     : drag?.kind === "scene" && sceneTo !== drag.index ? dropAt(scenes, drag.index, sceneTo) : null;
 
   return (
-    <div className={x.tl} data-film-timeline data-dragging={drag ? drag.kind : undefined} style={{ "--tl-sounds": `${soundRowCount * SOUND_ROW + 6}px` } as CSSProperties}>
+    <div className={x.tl} data-film-timeline aria-busy={saving || undefined} data-saving={saving || undefined} data-dragging={drag ? drag.kind : undefined} style={{ "--tl-sounds": `${(soundRowCount + (addingSoundAt !== null && sounds.length ? 1 : 0)) * SOUND_ROW + 6}px`, "--tl-voice": `${lineStack.count * LINE_ROW + 4}px` } as CSSProperties}>
       <div className={x.tlHeads}>
         <span data-lane="ruler" className={x.tlCorner} role="toolbar" aria-label="ซูม timeline">
           <button type="button" aria-label="ซูมออก" title="ซูมออก (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(1 / 1.4)}><Minus size={13} aria-hidden /></button>
@@ -240,14 +300,11 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
       </div>
       <div className={x.tlScroll} ref={scroller}>
         <div className={x.tlCanvas} style={{ width }}>
-          <div className={x.tlLane} data-lane="ruler" role="slider"
-            onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); scrubbing.current = true; seekAt(e.clientX); }}
-            onPointerMove={(e) => { if (scrubbing.current) seekAt(e.clientX); }}
-            onPointerUp={() => { scrubbing.current = false; }}
-            onPointerCancel={() => { scrubbing.current = false; }} aria-label="ตำแหน่งเล่น" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={Math.round(time)} aria-valuetext={`${fmt(time)} จาก ${fmt(total)}`} tabIndex={0}
+          <div className={x.tlLane} data-lane="ruler" role="slider" ref={ruler} {...scrub}
+            aria-label="ตำแหน่งเล่น" aria-valuemin={0} aria-valuemax={Math.round(total)} aria-valuenow={0} tabIndex={0}
             onKeyDown={(e) => {
-              if (e.key === "ArrowRight") { e.preventDefault(); onSeek(Math.min(total, time + 1)); }
-              if (e.key === "ArrowLeft") { e.preventDefault(); onSeek(Math.max(0, time - 1)); }
+              if (e.key === "ArrowRight") { e.preventDefault(); onSeek(Math.min(total, playhead.get() + 1)); }
+              if (e.key === "ArrowLeft") { e.preventDefault(); onSeek(Math.max(0, playhead.get() - 1)); }
             }}>
             {ticks.map((t) => <i key={t} className={x.tlTick} style={{ left: t * zoom }} data-major={t % (step * 2) === 0 || undefined}>{t % (step * 2) === 0 ? fmt(t) : ""}</i>)}
           </div>
@@ -278,7 +335,7 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
                 onRemove={onRemoveShot ? () => onRemoveShot(k) : undefined} />
             ))}
             {!drag && shots.flatMap((sh, k) => (["in", "out"] as const).map((side) => (
-              <TrimHandle key={`${sh.key}-${side}`} side={side} zoom={zoom} selected={k === sel} left={(side === "in" ? sh.start : sh.start + sh.seconds) * zoom}
+              <TrimHandle key={`${sh.key}-${side}`} side={side} zoom={zoom} selected={k === sel} left={side === "in" ? sh.start * zoom + GAP_PX / 2 : (sh.start + sh.seconds) * zoom - GAP_PX / 2}
                 value={side === "in" ? sh.trimIn : sh.trimOut} max={sh.full - 1 - (side === "in" ? sh.trimOut : sh.trimIn)}
                 label={`ฉาก ${sh.scene + 1} · ช็อต ${sh.no}`}
                 onChange={(v) => setTrim(k, side, v)} />
@@ -290,41 +347,46 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
           </div>
 
           <div className={x.tlLane} data-lane="voice">
-            {lines.map((l) => (
-              <VoiceBlock key={l.key} line={l} zoom={zoom} selected={l.shot === sel} movable={!!onMoveLine && !l.fixed}
+            {lines.map((l, k) => (
+              <VoiceBlock key={l.key} line={l} row={lineStack.rows[k]} room={lineStack.room[k]} zoom={zoom} selected={l.shot === sel} movable={!!onMoveLine && !l.fixed}
                 onDragging={(on) => setDrag(on ? { kind: "line", index: 0, dx: 0 } : null)}
-                onSelect={() => onSelect(l.shot)}
-                onMove={(at) => onMoveLine?.(l.shot, l.line, at, !!l.planned)} />
+                onSelect={() => onSelectLine(l.shot)}
+                onMove={(at) => onMoveLine?.(l.shot, l.line, at, !!l.planned)}
+                onPlaced={(at) => onPlayFrom(l.clipStart + at)} />
             ))}
           </div>
 
           <div className={x.tlLane} data-lane="sound">
             {sounds.map((snd, k) => (
-              <MusicBlock key={snd.id} noun="เสียง" top={3 + soundRows[k] * SOUND_ROW} music={snd} total={total} zoom={zoom} movable={!snd.busy}
+              <MusicBlock key={snd.id} noun="เสียง" top={3 + soundRows[k] * SOUND_ROW} music={snd} total={total} zoom={zoom} movable={!snd.busy} busy={snd.busy} removing={snd.removing} onPlaced={onPlayFrom}
                 onDragging={(on) => setDrag(on ? { kind: "music", index: 0, dx: 0 } : null)}
                 onOpen={() => onOpenSound(snd.id)} onChange={(patch) => onSoundEdit(snd.id, patch)} />
             ))}
-            {sounds.length === 0 && (
+            {addingSoundAt !== null && (
+              <span className={x.tlAdding} role="status" style={{ left: addingSoundAt * zoom, top: sounds.length ? 3 + soundRowCount * SOUND_ROW : 3 }}><LoaderCircle size={12} className={f.spin} aria-hidden /> กำลังเพิ่มเสียง…</span>
+            )}
+            {sounds.length === 0 && addingSoundAt === null && (
               <button type="button" className={x.tlAddMusic} disabled={!canAddSound} title="เพิ่มเสียงจากคลังที่ตำแหน่งเล่น" onClick={onAddSound}><Plus size={12} aria-hidden /> เสียง</button>
             )}
           </div>
 
           <div className={x.tlLane} data-lane="music">
             {music ? (
-              <MusicBlock music={music} total={total} zoom={zoom} movable={musicMovable}
+              <MusicBlock music={music} total={total} zoom={zoom} movable={musicMovable} busy={musicBusy} removing={musicRemoving} onPlaced={onPlayFrom}
                 onDragging={(on) => setDrag(on ? { kind: "music", index: 0, dx: 0 } : null)}
                 onChange={onMusic} />
             ) : (
               <button type="button" className={x.tlAddMusic} disabled={musicBusy} title="เพลงประกอบทั้งเรื่อง (MP3, WAV, M4A ไม่เกิน 30 MB)" onClick={onAddMusic}>
-                <Plus size={12} aria-hidden /> {musicBusy ? "กำลังอัปโหลด…" : "เพลง"}
+                {musicBusy ? <LoaderCircle size={12} className={f.spin} aria-hidden /> : <Plus size={12} aria-hidden />} {musicBusy ? "กำลังอัปโหลด…" : "เพลง"}
               </button>
             )}
           </div>
 
           {marker !== null && <div className={x.tlDrop} style={{ left: marker * zoom }} aria-hidden />}
-          <div className={x.tlPlayhead} style={{ left: time * zoom }} aria-hidden />
+          <div className={x.tlPlayhead} ref={pin} title="ลากเพื่อเลื่อนตำแหน่งเล่น" {...scrub} aria-hidden />
         </div>
       </div>
+      {saving && <p className={x.tlSaving} role="status"><LoaderCircle size={14} className={f.spin} aria-hidden /> กำลังบันทึกช็อต…</p>}
     </div>
   );
 }
@@ -349,7 +411,7 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
       {shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title={`รอยต่อ: ${shot.blend}`}><Blend size={10} aria-hidden /></span>}
       {shot.continues && !shot.blend && !dx && <span className={x.tlJoint} style={{ left: shot.start * zoom }} title="ต่อเนื่องจากเฟรมสุดท้ายของช็อตก่อนหน้า"><Link2 size={10} aria-hidden /></span>}
       <button type="button" role="tab" aria-selected={selected} aria-label={`${shot.label} · ลากเพื่อย้าย หรือ Alt+ลูกศรซ้ายขวา · Delete เพื่อลบ`} className={x.tlShot} data-state={shot.state} data-target={shot.targeted || undefined} data-dragging={dx ? true : undefined}
-        style={{ left: shot.start * zoom, width: shot.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
+        style={{ ...gapped(shot.start, shot.seconds, zoom), transform: dx ? `translateX(${dx * zoom}px)` : undefined }}
         {...handlers}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
@@ -361,11 +423,12 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
         {(shot.cutAt ?? (shot.cuts > 1 ? Array.from({ length: shot.cuts - 1 }, (_, c) => ((c + 1) * shot.full) / shot.cuts) : [])).map((t, c) => {
           // Timed cuts sit at their seconds; untimed ones spread about evenly. Trims hide the ends.
           const at = t - shot.trimIn;
-          return at > 0.2 && at < shot.seconds - 0.2 ? <i key={c} className={x.tlCut} style={{ left: at * zoom }} aria-hidden /> : null;
+          return at > 0.2 && at < shot.seconds - 0.2 ? <i key={c} className={x.tlCut} style={{ left: at * zoom - GAP_PX / 2 }} aria-hidden /> : null;
         })}
         {shot.targeted && <span className={x.tlTarget} title="แชตจะแก้ช็อตนี้"><MessagesSquare size={10} aria-hidden />{width >= 90 ? " แชต" : ""}</span>}
-        <span className={x.tlShotText}><b title={`ฉาก ${shot.scene + 1} · ช็อต ${shot.no}`}>{width >= 120 ? `ฉาก ${shot.scene + 1} · ช็อต ${shot.no}` : `${shot.scene + 1}.${shot.no}`}</b> {round(shot.seconds)} วิ{shot.cuts > 1 && width >= 170 ? ` · ${shot.cuts} คัต` : ""}</span>
-        <i className={x.dot} data-state={shot.state} />
+        <span className={x.tlShotText}><b title={`ฉาก ${shot.scene + 1} · ช็อต ${shot.no}`}>{width >= 120 ? `ฉาก ${shot.scene + 1} · ช็อต ${shot.no}` : `${shot.scene + 1}.${shot.no}`}</b> {round(shot.seconds)} วิ{shot.cuts > 1 && width >= 170 ? ` · ${shot.cuts} คัต` : ""}{shot.state === "draft" && width >= 140 ? " · draft" : ""}</span>
+        {/* Only what needs attention gets a mark; a finished clip has none. */}
+        {shot.state !== "done" && shot.state !== "draft" && <i className={x.dot} data-state={shot.state} />}
       </button>
     </>
   );
@@ -374,7 +437,7 @@ function ShotBlock({ k, shot, zoom, selected, count, dx, onDrag, onDrop, onClick
 function SceneBlock({ n, scene, zoom, current, count, dx, onDrag, onDrop, onClick, onMove }: BlockDrag & { n: number; scene: TimelineScene; zoom: number; current: boolean; count: number; onClick: () => void; onMove: (d: -1 | 1) => void }) {
   const handlers = useDragX(zoom, { move: onDrag, end: (d, moved) => (moved ? onDrop(d) : onClick()) });
   return (
-    <div className={x.tlScene} style={{ left: scene.start * zoom, width: scene.seconds * zoom, transform: dx ? `translateX(${dx * zoom}px)` : undefined }} data-current={current || undefined} data-target={scene.targeted || undefined} data-dragging={dx ? true : undefined}>
+    <div className={x.tlScene} style={{ ...gapped(scene.start, scene.seconds, zoom), transform: dx ? `translateX(${dx * zoom}px)` : undefined }} data-current={current || undefined} data-target={scene.targeted || undefined} data-dragging={dx ? true : undefined}>
       <span role="button" tabIndex={0} aria-label={`ฉาก ${n + 1} · คลิกเพื่อแก้ทั้งฉากในแชต · ลากเพื่อย้ายทั้งฉาก หรือ Alt+ลูกศรซ้ายขวา`} title="คลิกเพื่อแก้ทั้งฉากในแชต · ลากเพื่อย้าย" {...handlers}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); }
@@ -388,6 +451,32 @@ function SceneBlock({ n, scene, zoom, current, count, dx, onDrag, onDrop, onClic
 /** Height of one row of the sound lane; sounds that overlap go on separate rows. */
 const SOUND_ROW = 26;
 const SOUND_MIN_PX = 40;
+
+const LINE_ROW = 26;
+const LINE_ROWS_MAX = 3;
+const LINE_LABEL_PX = 84;
+
+/**
+ * Where each dialogue line goes. A line is often shorter than its words, so its label runs on past the
+ * block up to the next line (`room`, in px), and lines too close together share the lane in rows.
+ */
+function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room: number[]; count: number } {
+  const starts = lines.map((l) => (l.clipStart + l.at) * zoom);
+  const rows = lines.map(() => 0);
+  const room = lines.map(() => Infinity);
+  const last: number[] = []; // the line that ends each row
+  lines.map((_, k) => k).sort((a, b) => starts[a] - starts[b] || a - b).forEach((k) => {
+    const free = (row: number) => starts[k] - Math.max(starts[last[row]] + LINE_LABEL_PX, starts[last[row]] + lines[last[row]].seconds * zoom);
+    let row = last.findIndex((_, r) => free(r) >= 0);
+    if (row < 0 && last.length < LINE_ROWS_MAX) row = last.length;
+    // Every row is taken: use the one that leaves the earlier line the most room.
+    if (row < 0) row = last.reduce((best, _, r) => (free(r) > free(best) ? r : best), 0);
+    if (last[row] !== undefined) room[last[row]] = starts[k] - starts[last[row]];
+    rows[k] = row;
+    last[row] = k;
+  });
+  return { rows, room, count: Math.max(1, last.length) };
+}
 
 /** The row of each sound: the first one where it does not touch an earlier sound. */
 function stackSounds(sounds: TimelineSound[], total: number, zoom: number): { rows: number[]; count: number } {
@@ -410,7 +499,7 @@ type MusicPart = "body" | "in" | "out" | "fadeIn" | "fadeOut";
  * two round handles set how long it fades in and out; the slopes show the fades.
  * The block shows the change live and saves once when the pointer is released.
  */
-function MusicBlock({ music, noun = "เพลง", top, total, zoom, movable, onDragging, onOpen, onChange }: { music: TimelineMusic; noun?: string; /** Offset inside a lane with several rows. */ top?: number; /** A click without a drag. */ onOpen?: () => void; total: number; zoom: number; movable: boolean; onDragging: (on: boolean) => void; onChange: (patch: MusicPatch) => void }) {
+function MusicBlock({ music, noun = "เพลง", top, total, zoom, movable, busy, removing, onPlaced, onDragging, onOpen, onChange }: { music: TimelineMusic; noun?: string; /** Offset inside a lane with several rows. */ top?: number; /** A click without a drag. */ onOpen?: () => void; total: number; zoom: number; movable: boolean; /** Waiting for the server. */ busy?: boolean; removing?: boolean; /** Dropped so that it starts at this second of the film. */ onPlaced: (t: number) => void; onDragging: (on: boolean) => void; onChange: (patch: MusicPatch) => void }) {
   const [live, setLive] = useState<TimelineMusic | null>(null);
   const drag = useRef<{ x: number; part: MusicPart; moved: boolean } | null>(null);
   const m = live ?? music;
@@ -466,6 +555,7 @@ function MusicBlock({ music, noun = "เพลง", top, total, zoom, movable, o
     if (next.fadeIn != null && next.fadeIn !== music.fadeIn) patch.fadeIn = next.fadeIn;
     if (next.fadeOut != null && next.fadeOut !== music.fadeOut) patch.fadeOut = next.fadeOut;
     if (Object.keys(patch).length) onChange(patch);
+    if (d.part === "body" && patch.start !== undefined) onPlaced(patch.start);
   };
   const cancel = () => { if (drag.current?.moved) onDragging(false); drag.current = null; setLive(null); };
   const edgeKeys = (e: ReactKeyboardEvent, part: "in" | "out") => {
@@ -501,7 +591,7 @@ function MusicBlock({ music, noun = "เพลง", top, total, zoom, movable, o
   );
   const info = `${m.name} · เริ่มที่ ${fmt(m.start)}${m.trimIn ? ` · ข้ามต้น ${m.trimIn.toFixed(1)} วิ` : ""} · ยาว ${span.toFixed(1)} วิ · fade in ${fades.fadeIn.toFixed(1)} วิ · fade out ${fades.fadeOut.toFixed(1)} วิ · ${Math.round(m.volume * 100)}%`;
   return (
-    <span className={x.tlMusic} data-sound={onOpen ? true : undefined} data-movable={movable || undefined} data-dragging={live ? true : undefined} data-cut={m.trimIn > 0 || undefined}
+    <span className={x.tlMusic} data-sound={onOpen ? true : undefined} data-movable={movable || undefined} data-removing={removing || undefined} data-dragging={live ? true : undefined} data-cut={m.trimIn > 0 || undefined}
       style={{ left: m.start * zoom, width: onOpen ? Math.max(SOUND_MIN_PX, width) : width, ...(top === undefined ? {} : { top, bottom: "auto", height: SOUND_ROW - 4 }) }}
       title={`${info}${movable ? " — ลากเพื่อย้าย · ลากขอบซ้าย/ขวาเพื่อตัดหัว/ความยาว · ลากจุดกลมเพื่อปรับ fade" : ""}${onOpen ? " · กดเพื่อตั้งค่า" : ""}`}
       onPointerDown={(e) => down(e, "body")} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
@@ -511,8 +601,8 @@ function MusicBlock({ music, noun = "เพลง", top, total, zoom, movable, o
       {fades.fadeOut > 0 && <i className={x.tlFade} data-side="out" style={{ width: fades.fadeOut * zoom }} aria-hidden />}
       {movable && width >= 60 && <>{fadeKnob("fadeIn")}{fadeKnob("fadeOut")}</>}
       {onOpen ? (
-        <span role="button" tabIndex={0} aria-label={`เสียง ${m.name} · Enter เพื่อตั้งค่า · ลูกศรซ้ายขวาเพื่อย้าย`} onKeyDown={bodyKeys}><Volume2 size={11} aria-hidden /> {m.name}</span>
-      ) : <><Music size={11} aria-hidden /> <span>{m.name}</span></>} <small>{fading ? `in ${fades.fadeIn.toFixed(1)} · out ${fades.fadeOut.toFixed(1)} วิ` : live ? `${fmt(m.start)} · ${span.toFixed(1)} วิ` : `${Math.round(m.volume * 100)}%`}</small>
+        <span role="button" tabIndex={0} aria-label={`เสียง ${m.name} · Enter เพื่อตั้งค่า · ลูกศรซ้ายขวาเพื่อย้าย`} onKeyDown={bodyKeys}>{busy ? <LoaderCircle size={11} className={f.spin} aria-hidden /> : <Volume2 size={11} aria-hidden />} {removing ? "กำลังลบ…" : m.name}</span>
+      ) : <>{busy ? <LoaderCircle size={11} className={f.spin} aria-hidden /> : <Music size={11} aria-hidden />} <span>{removing ? "กำลังลบ…" : m.name}</span></>} <small>{fading ? `in ${fades.fadeIn.toFixed(1)} · out ${fades.fadeOut.toFixed(1)} วิ` : live ? `${fmt(m.start)} · ${span.toFixed(1)} วิ` : `${Math.round(m.volume * 100)}%`}</small>
       {movable && <i className={x.tlMusicEdge} data-side="out" role="slider" tabIndex={0} aria-label={`ความยาว${noun} (วินาที)`} aria-valuemin={0.5} aria-valuemax={Math.round(m.seconds)} aria-valuenow={round(span)}
         onPointerDown={(e) => down(e, "out")} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel} onKeyDown={(e) => edgeKeys(e, "out")} />}
     </span>
@@ -556,7 +646,7 @@ function TrimHandle({ side, left, value, max, zoom, selected, label, onChange }:
  * whole line stays inside the clip); arrow keys nudge it by 10 ms, 100 ms with Shift. The move is
  * sent once, on release.
  */
-function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMove }: { line: TimelineLine; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void }) {
+function VoiceBlock({ line, row, room, zoom, selected, movable, onDragging, onSelect, onMove, onPlaced }: { line: TimelineLine; row: number; /** Pixels until the next line in the same row. */ room: number; zoom: number; selected: boolean; movable: boolean; onDragging: (on: boolean) => void; onSelect: () => void; onMove: (at: number) => void; /** Dropped at this second of its clip. */ onPlaced: (at: number) => void }) {
   const [dx, setDx] = useState(0);
   const clamp = (at: number) => Math.round(Math.min(line.max, Math.max(0, at)) * 1000) / 1000;
   const at = clamp(line.at + dx);
@@ -568,7 +658,7 @@ function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMov
       if (!moved) { onSelect(); return; }
       if (!movable) return;
       const next = clamp(line.at + sec);
-      if (next !== line.at) onMove(next);
+      if (next !== line.at) { onMove(next); if (!line.planned) onPlaced(next); }
     },
   });
   const nudge = (e: ReactKeyboardEvent) => {
@@ -578,13 +668,19 @@ function VoiceBlock({ line, zoom, selected, movable, onDragging, onSelect, onMov
     const next = clamp(line.at + (e.key === "ArrowLeft" ? -step : step));
     if (next !== line.at) onMove(next);
   };
+  const box = { left: (line.clipStart + at) * zoom, width: Math.max(6, line.seconds * zoom), top: 3 + row * LINE_ROW, zIndex: selected ? 2 : 1 };
+  const words = <span className={x.tlVoiceText} style={{ maxWidth: Math.max(12, Math.min(room - 4, Math.max(260, line.seconds * zoom)) - (line.fixed ? 18 : 10)) }}><b>{line.speaker}</b> {line.text}</span>;
+  // Spoken inside the video: only a mark of where it is said, nothing to press or move.
+  if (line.fixed) {
+    return <span className={x.tlVoice} data-fixed style={box} title={`${line.speaker}: ${line.text}\nเสียงพูดในวิดีโอ ประมาณวินาทีที่ ${at.toFixed(1)} ของคลิป · เปลี่ยนเวลาต้องสร้างวิดีโอใหม่`}>{words}</span>;
+  }
   return (
-    <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={(line.planned && !line.fixed) || undefined} data-fixed={line.fixed || undefined}
-      style={{ left: (line.clipStart + at) * zoom, width: Math.max(6, line.seconds * zoom) }}
-      title={line.fixed ? `${line.speaker}: ${line.text}\nพูดในวิดีโอ ประมาณวินาทีที่ ${at.toFixed(1)} ของคลิป · เปลี่ยนเวลาต้องสร้างวิดีโอใหม่` : `${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับทีละ 10 ms (Shift = 100 ms)`}
+    <button type="button" className={x.tlVoice} data-selected={selected || undefined} data-moving={dx !== 0 || undefined} data-planned={line.planned || undefined}
+      style={box}
+      title={`${line.speaker}: ${line.text}\n${line.planned ? (line.auto ? "เวลาพูดที่ระบบจะใช้ (ยังไม่ได้กำหนด)" : "เวลาพูดที่กำหนดไว้") + " · ยังไม่ได้สร้างเสียง\n" : ""}เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป · ลากหรือกดลูกศรซ้าย/ขวาเพื่อขยับทีละ 10 ms (Shift = 100 ms)`}
       aria-label={`บทพูด ${line.speaker} เริ่มวินาทีที่ ${at.toFixed(3)} ของคลิป`}
       {...handlers} onKeyDown={nudge}>
-      <b>{line.speaker}</b> {line.text}
+      {words}
       {dx !== 0 && <small className={x.tlVoiceAt}>{at.toFixed(3)} วิ</small>}
     </button>
   );

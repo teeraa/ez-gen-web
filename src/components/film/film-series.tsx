@@ -14,6 +14,7 @@ import { ShotArt } from "@/components/director/shot-art";
 import { useConfirm } from "@/components/director/use-confirm";
 import { directorApi, DirectorError, errorMessage, statusLabel, type Capabilities, type ProjectSummary, type SeriesDetail } from "@/lib/director-api";
 import { definiteRejection, finishSubmission, pendingSubmission, prepareSubmission, type Submission } from "@/lib/director-submission";
+import { PageCrumbs } from "@/components/shell/page-crumbs";
 import { filmEpisodeScope } from "./film-hub";
 import f from "./film-hub.module.css";
 
@@ -23,6 +24,16 @@ const expiresSoon = (iso: string) => Date.parse(iso) - Date.now() < 60000;
 
 /** Film-flavoured status: where the episode is on story → shots → film. */
 export function filmEpisodeStatus(e: ProjectSummary): { label: string; tone: "idle" | "work" | "done" | "error" } {
+  const film = e.film;
+  if (film) {
+    if (film.planning) return { label: "กำลังวางเรื่อง", tone: "work" };
+    if (film.shots === 0) return film.outline ? { label: "รออนุมัติโครงเรื่อง", tone: "work" } : { label: "ยังไม่เริ่ม", tone: "idle" };
+    if (film.working > 0) return { label: `กำลังสร้างคลิป · พร้อม ${film.ready}/${film.shots}`, tone: "work" };
+    if (film.ready === film.shots) return { label: film.exported ? "รวมเป็นภาพยนตร์แล้ว" : `คลิปครบ ${film.shots} ช็อต`, tone: "done" };
+    if (film.failed > 0) return { label: `ไม่สำเร็จ ${film.failed} ช็อต · พร้อม ${film.ready}/${film.shots}`, tone: "error" };
+    if (film.ready > 0) return { label: `คลิปพร้อม ${film.ready}/${film.shots} ช็อต`, tone: "work" };
+    return { label: `วางเรื่องแล้ว · ${film.shots} ช็อต`, tone: "work" };
+  }
   const failed = (s: string) => s === "failed" || s === "needs_attention";
   if (failed(e.storyboardStatus) || failed(e.storyStatus)) return { label: "ต้องตรวจสอบ", tone: "error" };
   if (e.storyboardStatus !== "idle") {
@@ -148,6 +159,7 @@ export function FilmSeries({ id }: { id: string }) {
 
   return (
     <div className={w.page}>
+      <PageCrumbs trail={[{ label: "ภาพยนตร์", href: "/studio/film" }, { label: series.name }]} />
       {confirmDialog}
       <header className={d.seriesHead}>
         <Link href="/studio/film" className={d.backLink}><ArrowLeft aria-hidden />เรื่องทั้งหมด</Link>
@@ -199,7 +211,7 @@ export function FilmSeries({ id }: { id: string }) {
                     <span className={f.epNo}>{e.episodeNumber ?? "?"}</span>
                     <span className={f.epText}>
                       <strong>{heading}{e.episodeTitle ? ` · ${e.episodeTitle}` : ""}</strong>
-                      <small>อัปเดต {formatDate(e.updatedAt)}{e.totalShots > 0 ? ` · ${e.totalShots} ช็อต` : ""}</small>
+                      <small>อัปเดต {formatDate(e.updatedAt)}{(e.film?.shots ?? e.totalShots) > 0 ? ` · ${e.film?.shots ?? e.totalShots} ช็อต` : ""}</small>
                     </span>
                     <span className={f.status} data-tone={status.tone}>{status.label}</span>
                     <span className={f.open}>เปิดแชต <ChevronRight aria-hidden /></span>

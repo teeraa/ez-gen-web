@@ -5,18 +5,21 @@
 import { useEffect, useRef, useState } from "react";
 import { Maximize, Minimize, Pause, Play } from "lucide-react";
 import { clock } from "@/lib/film-api";
+import { useClock, type FilmClock } from "./film-clock";
 import x from "./film-work.module.css";
 
 const IDLE_MS = 2500;
 const STEP_SECONDS = 5;
 
-export function PlayerFullscreen({ playing, time, total, onToggle, onSeek, onUnavailable }: {
-  playing: boolean; time: number; total: number;
+export function PlayerFullscreen({ playing, playhead, total, onToggle, onSeek, onUnavailable }: {
+  playing: boolean; playhead: FilmClock; total: number;
   onToggle: () => void; onSeek: (t: number) => void; onUnavailable: () => void;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const [full, setFull] = useState(false);
   const [idle, setIdle] = useState(false);
+  // Only the full-screen bar shows the time.
+  const time = useClock(playhead, full ? 0.1 : 3600);
   const box = () => button.current?.closest<HTMLElement>("[data-player]") ?? null;
 
   useEffect(() => {
@@ -32,8 +35,8 @@ export function PlayerFullscreen({ playing, time, total, onToggle, onSeek, onUna
     return () => document.removeEventListener("fullscreenchange", change);
   }, []);
 
-  const latest = useRef({ time, onSeek });
-  useEffect(() => { latest.current = { time, onSeek }; });
+  const latest = useRef({ onSeek });
+  useEffect(() => { latest.current = { onSeek }; });
   useEffect(() => {
     const el = box();
     if (!full || !el) return;
@@ -49,7 +52,7 @@ export function PlayerFullscreen({ playing, time, total, onToggle, onSeek, onUna
       const step = e.key === "ArrowLeft" ? -STEP_SECONDS : e.key === "ArrowRight" ? STEP_SECONDS : 0;
       if (!step || (e.target as HTMLElement).tagName === "INPUT") return;
       e.preventDefault();
-      latest.current.onSeek(latest.current.time + step);
+      latest.current.onSeek(playhead.get() + step);
     };
     wake();
     el.addEventListener("pointermove", wake);
@@ -61,7 +64,7 @@ export function PlayerFullscreen({ playing, time, total, onToggle, onSeek, onUna
       el.removeEventListener("pointerdown", wake);
       el.removeEventListener("keydown", key);
     };
-  }, [full, playing]);
+  }, [full, playing, playhead]);
 
   const toggleFull = async () => {
     if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); return; }

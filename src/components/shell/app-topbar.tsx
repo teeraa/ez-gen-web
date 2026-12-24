@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import Link from "next/link";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, LogOut, Menu, Plus, Settings } from "lucide-react";
 import { signOutAction } from "@/app/(auth)/actions";
@@ -10,8 +10,8 @@ import type { PointsBalance } from "@/lib/points";
 import { POINTS_CHANGED_EVENT, fetchPointsBalance } from "@/lib/points-client";
 import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
 import { initials } from "./app-sidebar";
-import { currentLabel, currentPage } from "./nav-items";
-import { useShell } from "./shell-frame";
+import { DASHBOARD_HREF, currentPage, currentSection } from "./nav-items";
+import { useShell, type Crumb } from "./shell-frame";
 import { ThemeToggle } from "./theme-toggle";
 import s from "./shell.module.css";
 
@@ -131,30 +131,45 @@ function ProfileMenu({ user }: { user: SessionUser }) {
   );
 }
 
+/** Shows that a click was taken while the next page is still loading. */
+function CrumbText({ children }: { children: ReactNode }) {
+  const { pending } = useLinkStatus();
+  return <span data-pending={pending || undefined}>{children}</span>;
+}
+
+function Breadcrumb({ path }: { path: string }) {
+  const { crumbs } = useShell();
+  const section = currentSection(path);
+  const page = currentPage(path);
+  const named = crumbs?.path === path ? crumbs.trail : null;
+  const trail: Crumb[] = [
+    { label: "Story Flow", href: DASHBOARD_HREF },
+    ...(named ?? (page ? [section, { label: page }] : [{ label: section.label }])),
+  ];
+  return (
+    <nav className={s.crumb} aria-label="ตำแหน่งปัจจุบัน">
+      {trail.map((step, i) => (
+        <Fragment key={`${i}-${step.label}`}>
+          {i > 0 && <ChevronRight className={i === 1 ? s.crumbHome : undefined} aria-hidden />}
+          {step.href
+            ? <Link href={step.href} className={i === 0 ? s.crumbHome : undefined} title={step.label}><CrumbText>{step.label}</CrumbText></Link>
+            : <strong aria-current="page" title={step.label}>{step.label}</strong>}
+        </Fragment>
+      ))}
+    </nav>
+  );
+}
+
 export function AppTopbar({ user, balance, extra }: { user: SessionUser; balance: PointsBalance; extra?: ReactNode }) {
   const path = usePathname();
   const { mobileOpen, setMobileOpen } = useShell();
-  const section = currentLabel(path);
-  const page = currentPage(path);
 
   return (
     <header className={s.topbar}>
       <button type="button" className={`${s.iconBtn} ${s.menuBtn}`} onClick={() => setMobileOpen(!mobileOpen)} aria-label="เปิดเมนู" aria-expanded={mobileOpen} aria-controls="app-sidebar">
         <Menu aria-hidden />
       </button>
-      <nav className={s.crumb} aria-label="ตำแหน่งปัจจุบัน">
-        <span className={s.crumbHome}>Story Flow</span>
-        <ChevronRight className={s.crumbHome} aria-hidden />
-        {page ? (
-          <>
-            <span>{section}</span>
-            <ChevronRight aria-hidden />
-            <strong>{page}</strong>
-          </>
-        ) : (
-          <strong>{section}</strong>
-        )}
-      </nav>
+      <Breadcrumb path={path} />
       <div className={s.actions}>
         {extra}
         <ThemeToggle />

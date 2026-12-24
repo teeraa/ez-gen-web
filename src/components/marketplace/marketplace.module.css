@@ -1,24 +1,5 @@
 /* Marketplace pages. Layout primitives (page, card, panel, field, buttons) come from
    workbench.module.css; this file only adds what those pages do not have. */
-.crumbs {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-  color: var(--wb-muted);
-  font-size: 13px;
-}
-.crumbs a {
-  color: var(--wb-muted);
-  text-decoration: none;
-}
-.crumbs a:hover {
-  color: var(--wb-primary);
-}
-.crumbs svg {
-  width: 14px;
-  height: 14px;
-}
 .logo {
   flex: none;
   display: grid;

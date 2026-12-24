@@ -12,30 +12,6 @@
   gap: 18px;
   width: 100%;
 }
-.crumbs {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--wb-muted);
-  font-size: 13px;
-}
-.crumbs a {
-  color: inherit;
-  text-decoration: none;
-}
-.crumbs a:hover {
-  color: var(--wb-text);
-}
-.crumbs svg {
-  width: 14px;
-  height: 14px;
-  opacity: 0.6;
-}
-.crumbs [aria-current] {
-  color: var(--wb-text);
-}
-
 /* ── Type ──────────────────────────────────────────────────────────────── */
 .display {
   margin: 0;

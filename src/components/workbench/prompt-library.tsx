@@ -3,6 +3,7 @@ import { Fragment, useState } from "react";
 import { Bookmark, BookmarkCheck, Copy, Loader2, Pencil, Plus, RotateCw, ScrollText, Search, Sparkles, Trash2, X } from "lucide-react";
 import w from "./workbench.module.css";
 import { NOT_CONNECTED, WorkbenchHead, useToast } from "./workbench-ui";
+import { PromptCover } from "./prompt-cover";
 import { useLibraryList } from "./use-library-list";
 import { LibraryApiError, promptsApi, type LibraryQuery, type PromptCategory, type PromptItem } from "@/lib/library-api";
 
@@ -22,7 +23,6 @@ const CATEGORY_LABEL: Record<PromptCategory, string> = { video: "วิดีโ
 
 const VARS = /\{([^{}]+)\}/g;
 const varsOf = (text: string) => [...new Set([...text.matchAll(VARS)].map((m) => m[1]))];
-const hueOf = (id: string) => [...id].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) % 360, 7);
 const tabQuery = (tab: Tab): LibraryQuery =>
   tab === "all" ? {} : tab === "saved" || tab === "mine" ? { scope: tab } : { category: tab };
 const failText = (e: unknown) => e instanceof LibraryApiError ? e.message : "ทำรายการไม่สำเร็จ กรุณาลองใหม่";
@@ -131,11 +131,9 @@ export function PromptLibrary() {
       <div className={side ? w.split : undefined} style={side ? { gridTemplateColumns: "minmax(0,1fr) minmax(340px,420px)" } : undefined}>
         <div className={w.grid} aria-busy={list.loading}>
           {!list.loading && list.items.map((p) => {
-            const hue = hueOf(p.id);
             return (
               <article key={p.id} className={`${w.card} ${openId === p.id ? w.cardOn : ""}`}>
-                <button type="button" className={w.thumb} aria-label={`เปิด ${p.title}`} onClick={() => openItem(p.id)}
-                  style={{ border: 0, padding: 0, background: `linear-gradient(135deg, hsl(${hue} 70% 62%), hsl(${(hue + 50) % 360} 65% 45%))` }} />
+                <button type="button" className={w.thumb} aria-label={`เปิด ${p.title}`} onClick={() => openItem(p.id)} style={{ border: 0, padding: 0 }}><PromptCover prompt={p} /></button>
                 <div className={w.cardTop} style={{ justifyContent: "space-between" }}>
                   <h3>{p.title}</h3>
                   <button type="button" className={w.ghost} aria-pressed={p.bookmarked} aria-label={p.bookmarked ? "เลิกบันทึก" : "บันทึก"} onClick={() => void toggleBookmark(p)}>

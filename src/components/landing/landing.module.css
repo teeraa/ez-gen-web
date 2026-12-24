@@ -1,5 +1,5 @@
 /* Story Flow landing page. Tokens follow src/app/globals.css (light = quiet white + blue,
-   dark = the original violet studio palette). Everything is scoped under .root. */
+   dark = the studio's near-black + blue). Everything is scoped under .root. */
 
 .root {
   --bg: #f5f5f7;
@@ -31,19 +31,19 @@
   transition: background 0.5s var(--ease), color 0.5s var(--ease);
 }
 .root[data-theme="dark"] {
-  --bg: #08080d;
-  --surface: #0e0d16;
-  --surface-2: #12111b;
-  --glass: rgba(18, 17, 27, 0.66);
+  --bg: #0b0c0f;
+  --surface: #131417;
+  --surface-2: #1a1c20;
+  --glass: rgba(19, 20, 23, 0.7);
   --border: rgba(255, 255, 255, 0.085);
   --border-strong: rgba(255, 255, 255, 0.13);
-  --accent: #9b6dff;
-  --accent-2: #c4a5ff;
-  --accent-3: #5b8cff;
-  --accent-soft: rgba(155, 109, 255, 0.12);
-  --text: #f5f3fa;
-  --muted: #9893a8;
-  --subtle: #696477;
+  --accent: #3d8bfd;
+  --accent-2: #6aaeff;
+  --accent-3: #5ac8fa;
+  --accent-soft: rgba(61, 139, 253, 0.14);
+  --text: #f2f4f8;
+  --muted: #9aa1ad;
+  --subtle: #6b727e;
   --green: #71d8ae;
   --orange: #e9b87d;
   --shadow: 0 30px 80px -30px rgba(0, 0, 0, 0.7);
@@ -93,7 +93,7 @@
   animation: drift 22s ease-in-out infinite alternate;
 }
 .root[data-theme="dark"] .aurora i {
-  opacity: 0.45;
+  opacity: 0.28;
 }
 .aurora i:nth-child(1) {
   width: 620px;
@@ -590,6 +590,42 @@
   height: 100%;
   object-fit: cover;
 }
+/* A clip shows once it has a picture; until then its cover, or a moving shimmer, is seen. */
+video.cardVideo {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+video.cardVideo[data-ready] {
+  opacity: 1;
+}
+.cardLoading {
+  --shimmer: #6d768a;
+  --shimmer-lit: #8b94a8;
+  background: linear-gradient(100deg, var(--shimmer) 30%, var(--shimmer-lit) 50%, var(--shimmer) 70%) 0 0 / 300% 100%;
+  animation: cardShimmer 1.6s linear infinite;
+}
+/* A card with nothing on it yet: a quiet placeholder in the page's own colours. */
+.cardGhost {
+  --shimmer: var(--border);
+  --shimmer-lit: var(--surface);
+}
+.root[data-theme="dark"] .cardGhost {
+  --shimmer: #1a1c20;
+  --shimmer-lit: #262a31;
+}
+.cardGhost::after {
+  content: none;
+}
+@keyframes cardShimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cardLoading {
+    animation: none;
+  }
+}
 .meta {
   position: absolute;
   left: 10px;
@@ -601,10 +637,15 @@
   gap: 8px;
   color: #fff;
   font-size: 12px;
+  /* The reel sits in the centred hero. */
+  text-align: left;
   z-index: 5;
 }
 .meta > span {
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .meta b {
   font-weight: 500;
@@ -1141,8 +1182,37 @@
 .tE {
   grid-column: span 2;
 }
+.tB {
+  display: flex;
+  flex-direction: column;
+}
+/* Takes the height the AI-editor card beside it needs, so no empty space is left. */
+.subStage {
+  position: relative;
+  flex: 1;
+  min-height: 170px;
+  margin-top: 18px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--stage);
+}
+.subStage > span {
+  position: absolute;
+  left: 50%;
+  bottom: 14px;
+  z-index: 3;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 28px);
+  padding: 4px 12px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 14px;
+  text-align: center;
+}
 .subs {
-  margin-top: 22px;
+  margin-top: 12px;
   display: grid;
   gap: 8px;
 }
@@ -1349,7 +1419,7 @@
 }
 .conceptOn {
   border-color: var(--accent);
-  background: rgba(155, 109, 255, 0.12);
+  background: var(--accent-soft);
 }
 .tl {
   position: relative;
@@ -1449,16 +1519,16 @@
   margin-left: -7px;
   z-index: 4;
   border-radius: 3px;
-  background: linear-gradient(135deg, transparent 45%, rgba(255, 255, 255, 0.65) 46% 54%, transparent 55%), rgba(155, 109, 255, 0.55);
+  background: linear-gradient(135deg, transparent 45%, rgba(255, 255, 255, 0.65) 46% 54%, transparent 55%), rgba(61, 139, 253, 0.6);
 }
 .tclip {
   position: absolute;
   top: 5px;
   bottom: 5px;
   border-radius: 6px;
-  background: #3a2f63;
-  border: 1px solid #6e58c9;
-  color: #e6defe;
+  background: #1d3557;
+  border: 1px solid #3f6fb8;
+  color: #dbe9ff;
   font-size: 10.5px;
   padding: 0 7px;
   display: flex;
@@ -1468,8 +1538,8 @@
   overflow: hidden;
 }
 .tclipOn {
-  background: #5b46b8;
-  border-color: #c4a5ff;
+  background: #2a5fae;
+  border-color: #6aaeff;
 }
 .waveCanvas {
   position: absolute;

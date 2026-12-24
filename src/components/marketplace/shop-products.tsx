@@ -8,7 +8,8 @@ import s from "./mp.module.css";
 import { useToast } from "@/components/workbench/workbench-ui";
 import { useLibraryList } from "@/components/workbench/use-library-list";
 import { PLATFORM_LABEL, PRODUCT_STATUS_LABEL, baht, commission, failText, marketplaceApi, thaiDate, type Product, type ProductStatus, type Shop, type Trends } from "@/lib/marketplace-api";
-import { AffiliateSources, Crumbs, KIND_TEXT, ProductForm, ShopForm } from "./marketplace-ui";
+import { AffiliateSources, KIND_TEXT, ProductForm, ShopForm } from "./marketplace-ui";
+import { PageCrumbs } from "@/components/shell/page-crumbs";
 import { ChannelPills, ShopLogo } from "./shop-list";
 
 const STATUS_TABS: { id: ProductStatus | ""; label: string }[] = [
@@ -82,7 +83,7 @@ export function ShopProducts({ id }: { id: string }) {
   if (shopError) {
     return (
       <div className={w.page}><div className={s.shell}>
-        <Crumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: "ไม่พบร้านค้า" }]} />
+        <PageCrumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: "ไม่พบร้านค้า" }]} />
         <div className={s.empty}><Package aria-hidden /><h3>เปิดร้านค้านี้ไม่ได้</h3><p>{shopError}</p>
           <Link href="/studio/marketplace" className={s.btn}>กลับไปหน้ารวมร้านค้า</Link></div>
       </div></div>
@@ -97,7 +98,7 @@ export function ShopProducts({ id }: { id: string }) {
   return (
     <div className={w.page}>
       <div className={s.shell}>
-        <Crumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: shop.name }]} />
+        <PageCrumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: shop.name }]} />
         <header className={s.shopHero}>
           <ShopLogo shop={shop} large />
           <div className={s.heroText}>

@@ -1,11 +1,11 @@
 "use client";
 // แดชบอร์ด — สรุปงานทุกเมนู งานที่ทำค้างไว้ การใช้คะแนนแยกตามเมนู และผลงานล่าสุด
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowUpRight, AudioLines, Film, ImagePlus, LayoutDashboard, LoaderCircle, Pause, Play, Plus, RefreshCw, RotateCcw, Sparkles, Store, X, type LucideIcon } from "lucide-react";
 import { formatVoiceDuration } from "@/lib/voice-api";
 import { overviewApi, type Overview, type OverviewFailedItem, type OverviewItem, type OverviewMenu, type OverviewMenuKey, type OverviewPoints, type OverviewPointsRange } from "@/lib/overview-api";
+import { Thumb } from "@/components/ui/thumb";
 import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import d from "./dashboard.module.css";
@@ -285,7 +285,7 @@ function QuickTile({ menu, info, menuKey, loading }: { menu: OverviewMenu | unde
 
 /** A sample's picture: the image, or a video's first frame that plays muted under the pointer. */
 function Media({ item }: { item: OverviewItem }) {
-  if (item.url && item.mediaType === "image") return <Image unoptimized width={800} height={800} src={item.url} alt="" />;
+  if (item.url && item.mediaType === "image") return <Thumb width={480} src={item.url} alt="" />;
   if (item.url && item.mediaType === "video") {
     return (
       <>

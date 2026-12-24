@@ -13,12 +13,14 @@ type Mode = "none" | "voice" | "design" | "template";
 
 const modeOf = (value: CharacterVoiceInput): Mode => value.templateId ? "template" : value.voiceId ? "voice" : "none";
 
-export function CharacterVoicePicker({ value, onChange, disabled, required, designName, legend = "เสียงของตัวละคร", noneLabel = "ไม่ใช้เสียง" }: {
+export function CharacterVoicePicker({ value, onChange, disabled, required, designName, emptyNote, legend = "เสียงของตัวละคร", noneLabel = "ไม่ใช้เสียง" }: {
   value: CharacterVoiceInput; onChange: (next: CharacterVoiceInput) => void; disabled?: boolean;
   /** The character must have a voice: no "none" option, and an empty value is flagged. */
   required?: boolean;
   /** Suggested name for a newly designed voice (usually the character's name). */
   designName?: string;
+  /** Said quietly instead of the red "must have a voice" while the voice is only needed later. */
+  emptyNote?: string;
   /** Heading of the box. */
   legend?: string;
   /** Label of the "none" option (e.g. "เสียงของโมเดล" where none means the video model speaks). */
@@ -144,7 +146,9 @@ export function CharacterVoicePicker({ value, onChange, disabled, required, desi
         </div>
       )}
 
-      {required && empty && mode !== "design" && <small className={`${v.note} ${v.warn}`}>ตัวละครต้องมีเสียง เลือกเสียงหรือออกแบบเสียงใหม่ก่อนบันทึก</small>}
+      {required && empty && mode !== "design" && (emptyNote
+        ? <small className={v.note}>{emptyNote}</small>
+        : <small className={`${v.note} ${v.warn}`}>ตัวละครต้องมีเสียง เลือกเสียงหรือออกแบบเสียงใหม่ก่อนบันทึก</small>)}
 
       {mode === "template" && (
         <div className={v.history} role="radiogroup" aria-label="เสียงที่เคยสร้างในเมนูเสียง">

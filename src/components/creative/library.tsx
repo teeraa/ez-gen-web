@@ -8,6 +8,7 @@ import { creativeApi, type Asset } from "@/lib/creative-api";
 import { overviewApi, type OverviewItem, type OverviewLibraryKind } from "@/lib/overview-api";
 import { characterVoiceLabel, sameVoiceInput, voiceInputOf, type CharacterVoiceInput } from "@/lib/voice-api";
 import { CharacterVoicePicker } from "@/components/voice/character-voice-picker";
+import { Thumb } from "@/components/ui/thumb";
 import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import c from "./collection.module.css";
@@ -264,7 +265,7 @@ export function AssetLibrary() {
                   </button>
                 ) : asset.mediaUrl ? (
                   <button type="button" className={c.mediaBtn} aria-label={`เปิดภาพขนาดเต็ม ${asset.name}`} onClick={() => asset.mediaUrl && setViewing({ url: asset.mediaUrl, type: "image", title: asset.name })}>
-                    <Image unoptimized width={500} height={500} src={asset.mediaUrl} alt={asset.description || asset.name} />
+                    <Thumb src={asset.mediaUrl} alt={asset.description || asset.name} />
                   </button>
                 ) : (
                   <div className={c.noMedia}>
@@ -382,7 +383,7 @@ function FeedTile({ item, onView }: { item: OverviewItem; onView: (v: Viewing) =
           </button>
         ) : item.url && item.mediaType === "image" ? (
           <button type="button" className={c.mediaBtn} aria-label={`เปิดภาพขนาดเต็ม ${item.title}`} onClick={() => item.url && onView({ url: item.url, type: "image", title: item.title })}>
-            <Image unoptimized width={500} height={500} src={item.url} alt={item.title} />
+            <Thumb src={item.url} alt={item.title} />
           </button>
         ) : item.url && item.mediaType === "audio" ? (
           <div className={c.audioBox}>

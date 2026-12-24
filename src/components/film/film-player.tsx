@@ -143,12 +143,29 @@ export function FilmPlayer({ clips, index, playing, seek, onIndex, onTime, onEnd
     finished.current = current;
     const n = latest.current.next;
     if (n < 0) { latest.current.onEnd(); return; }
+    // The next clip is already loaded and waiting on its first frame: show and start it here, not
+    // after React has rendered the new shot, so the cut has no pause.
+    const inc = nextKey && nextKey !== current ? videos.current.get(nextKey) : undefined;
+    if (inc && inc.readyState >= 2 && blending.current !== nextKey) {
+      blending.current = nextKey;
+      if (Math.abs(inc.currentTime - latest.current.nextTrim) > 0.05) inc.currentTime = latest.current.nextTrim;
+      inc.style.opacity = "1";
+      inc.style.zIndex = "1";
+      void inc.play().catch(() => {});
+    }
     // A clip already running under a transition goes on from where it is.
     pending.current = blending.current && blending.current === path(clips[n]?.url ?? null) ? null : latest.current.nextTrim;
     latest.current.onIndex(n);
   };
   const finishRef = useRef(finish);
   useEffect(() => { finishRef.current = finish; });
+
+  // The waiting clip stands on the frame it will start with, so starting it needs no seek.
+  const nextTrim = next >= 0 ? clips[next].trimIn : 0;
+  useEffect(() => {
+    const inc = nextKey && nextKey !== current ? videos.current.get(nextKey) : undefined;
+    if (inc && inc.readyState >= 1 && inc.paused && blending.current !== nextKey && Math.abs(inc.currentTime - nextTrim) > 0.05) inc.currentTime = nextTrim;
+  }, [nextKey, current, nextTrim]);
 
   const seekToken = useRef(seek.token);
   useEffect(() => {
@@ -185,7 +202,8 @@ export function FilmPlayer({ clips, index, playing, seek, onIndex, onTime, onEnd
     let frame = 0;
     const tick = () => {
       const v = videos.current.get(current);
-      if (v) {
+      // While the clip loads or jumps its time is not where the film is: the playhead waits there.
+      if (v && v.readyState >= 1 && !v.seeking && pending.current === null) {
         const at = Math.max(0, v.currentTime - trimIn);
         latest.current.onTime(start + Math.min(at, length));
         // The last `blend.seconds` of this clip play under the next one.
@@ -232,7 +250,11 @@ export function FilmPlayer({ clips, index, playing, seek, onIndex, onTime, onEnd
             tabIndex={-1}
             style={isCurrent ? undefined : { position: "absolute", inset: 0, opacity: 0, pointerEvents: "none" }}
             onLoadedMetadata={(e) => {
-              if (!isCurrent || pending.current === null) return;
+              if (!isCurrent) {
+                if (key === nextKey && nextTrim > 0.05) e.currentTarget.currentTime = nextTrim;
+                return;
+              }
+              if (pending.current === null) return;
               e.currentTarget.currentTime = pending.current;
               pending.current = null;
             }}

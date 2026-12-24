@@ -51,7 +51,10 @@ export function useLandingTheme() {
 }
 
 export function ThemeToggle() {
-  const { theme, toggle } = useLandingTheme();
+  const { toggle } = useLandingTheme();
+  // Read from the store, not the context: this part hydrates late (behind Suspense), when the context
+  // already holds the visitor's theme and would no longer match the server's markup.
+  const theme = useSyncExternalStore(subscribeTheme, currentTheme, () => "light" as const);
   return (
     <button type="button" className={s.themeBtn} onClick={toggle} aria-label={theme === "dark" ? "เปลี่ยนเป็นธีมสว่าง" : "เปลี่ยนเป็นธีมมืด"}>
       {theme === "dark" ? <Sun size={17} strokeWidth={1.8} /> : <Moon size={17} strokeWidth={1.8} />}

@@ -1,11 +1,9 @@
 "use client";
-import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { ChevronRight, ExternalLink, ImagePlus, Link2, Loader2, Save, Store, Trash2, X } from "lucide-react";
+import { ExternalLink, ImagePlus, Link2, Loader2, Save, Store, Trash2, X } from "lucide-react";
 import { Dialog } from "@/components/ui";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
-import s from "./mp.module.css";
 import {
   AFFILIATE_SOURCES, PLATFORMS, PLATFORM_LABEL, PRODUCT_STATUS_LABEL, baht, commission, failText, marketplaceApi, safeLink,
   type Platform, type Product, type ProductBody, type ProductImage, type ProductStatus, type Shop, type ShopBody, type ShopKind,
@@ -19,19 +17,6 @@ export const KIND_TEXT: Record<ShopKind, { label: string; place: string; hint: s
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = "image/jpeg,image/png,image/webp";
-
-export function Crumbs({ trail }: { trail: { label: string; href?: string }[] }) {
-  return (
-    <nav className={s.crumbs} aria-label="เส้นทาง">
-      {trail.map((step, i) => (
-        <span key={`${step.label}-${i}`} className={s.crumbs}>
-          {i > 0 && <ChevronRight aria-hidden />}
-          {step.href ? <Link href={step.href}>{step.label}</Link> : <span aria-current="page">{step.label}</span>}
-        </span>
-      ))}
-    </nav>
-  );
-}
 
 const CHANNEL_KEY: Record<Platform, "tiktokShopUrl" | "shopeeUrl" | "lazadaUrl"> = { tiktok_shop: "tiktokShopUrl", shopee: "shopeeUrl", lazada: "lazadaUrl" };
 export const channelUrl = (source: Pick<Shop, "tiktokShopUrl" | "shopeeUrl" | "lazadaUrl">, platform: Platform) => safeLink(source[CHANNEL_KEY[platform]]);

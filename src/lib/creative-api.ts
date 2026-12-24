@@ -36,7 +36,11 @@ export interface ImageCapabilities {
   characterReferenceMode?: "image_to_image";
   characterReferenceUnavailableReason?: string | null;
   unavailableReason: string | null;
+  /** Points one image costs; 0 = free. Missing on older API builds. */
+  pointsPerImage?: number;
 }
+export const imagePriceText = (points: number | undefined) =>
+  points === undefined ? "บันทึกภาพที่สร้างเสร็จไว้ในคลังส่วนตัวได้" : points > 0 ? `ใช้ ${points.toLocaleString("th-TH")} พอยต์ต่อภาพ · คืนให้ถ้าสร้างไม่สำเร็จ` : "ตอนนี้สร้างภาพได้โดยไม่ใช้พอยต์";
 export class CreativeApiError extends Error {
   constructor(
     message: string,

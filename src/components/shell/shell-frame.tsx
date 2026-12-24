@@ -4,14 +4,20 @@ import { Suspense, createContext, useCallback, useContext, useEffect, useState, 
 import { usePathname } from "next/navigation";
 import s from "./shell.module.css";
 
+/** One step of the navbar breadcrumb; a step with `href` is a link. */
+export interface Crumb { label: string; href?: string }
+
 interface ShellState {
   open: boolean;
   toggleOpen: () => void;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
+  /** The trail a page named with <PageCrumbs>, and the path it belongs to. */
+  crumbs: { path: string; trail: Crumb[] } | null;
+  setCrumbs: (crumbs: { path: string; trail: Crumb[] } | null) => void;
 }
 
-const ShellContext = createContext<ShellState>({ open: false, toggleOpen: () => {}, mobileOpen: false, setMobileOpen: () => {} });
+const ShellContext = createContext<ShellState>({ open: false, toggleOpen: () => {}, mobileOpen: false, setMobileOpen: () => {}, crumbs: null, setCrumbs: () => {} });
 const STORAGE_KEY = "storyflow-sidebar-open";
 
 export function useShell() {
@@ -25,6 +31,7 @@ export function useShell() {
 export function ShellFrame({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [crumbs, setCrumbs] = useState<ShellState["crumbs"]>(null);
 
   useEffect(() => {
     try {
@@ -51,7 +58,7 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   );
 
   return (
-    <ShellContext.Provider value={{ open, toggleOpen, mobileOpen, setMobileOpen }}>
+    <ShellContext.Provider value={{ open, toggleOpen, mobileOpen, setMobileOpen, crumbs, setCrumbs }}>
       <Suspense fallback={null}><CloseMobileOnNavigation /></Suspense>
       <div className={s.frame} data-open={open} data-mobile-open={mobileOpen}>
         {children}

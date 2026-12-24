@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { ShowcaseItem } from "@/lib/showcase";
+import { pickReel } from "./showcase-pick";
 import { Figure, Scene, type SceneKey } from "./scenes";
 import s from "./landing.module.css";
 
@@ -40,14 +41,13 @@ function VideoCard({ item }: { item: ShowcaseItem }) {
   }, []);
 
   return (
-    <div ref={card} className={`${s.card} ${TALL.has(item.aspectRatio) ? s.cardTall : ""}`}>
-      {onScreen ? (
-        <video className={s.cardVideo} src={item.mediaUrl} poster={item.thumbnailUrl ?? undefined} muted loop playsInline autoPlay aria-label={item.title} />
-      ) : (
-        item.thumbnailUrl && (
-          // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL; next/image would cache it past expiry
-          <img className={s.cardVideo} src={item.thumbnailUrl} alt={item.title} loading="lazy" />
-        )
+    <div ref={card} className={`${s.card} ${TALL.has(item.aspectRatio) ? s.cardTall : ""} ${item.thumbnailUrl ? "" : s.cardLoading}`}>
+      {item.thumbnailUrl && (
+        // eslint-disable-next-line @next/next/no-img-element -- short-lived signed URL; next/image would cache it past expiry
+        <img className={s.cardVideo} src={item.thumbnailUrl} alt={onScreen ? "" : item.title} loading="lazy" />
+      )}
+      {onScreen && (
+        <video className={s.cardVideo} src={item.mediaUrl} muted loop playsInline autoPlay aria-label={item.title} onLoadedData={(e) => { e.currentTarget.dataset.ready = ""; }} />
       )}
       <div className={s.meta}>
         <span>
@@ -76,10 +76,58 @@ function FallbackCard({ item, delay }: { item: Fallback; delay: number }) {
   );
 }
 
-export function ShowcaseReel({ items }: { items: ShowcaseItem[] }) {
-  const live = items.length >= 3;
+const REEL_MIN = 3;
+const RETRY_MS = 3000;
 
-  if (live) {
+/**
+ * The page is prerendered; when the API gave no clips at that moment, the browser asks for them again,
+ * so visitors see a loading strip for a moment instead of drawings that later turn into clips. The
+ * drawings are for a site that really has no clips.
+ */
+function useReel(initial: ShowcaseItem[]): { items: ShowcaseItem[]; waiting: boolean } {
+  const [late, setLate] = useState<{ items: ShowcaseItem[]; waiting: boolean }>({ items: [], waiting: true });
+  const enough = initial.length >= REEL_MIN;
+  useEffect(() => {
+    if (enough) return;
+    const controller = new AbortController();
+    let timer: number | undefined;
+    const ask = async (again: boolean) => {
+      let items: ShowcaseItem[] = [];
+      try {
+        const res = await fetch("/api/showcase", { signal: controller.signal });
+        if (res.ok) items = pickReel(((await res.json()) as { items: ShowcaseItem[] }).items);
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      if (items.length < REEL_MIN && again) timer = window.setTimeout(() => void ask(false), RETRY_MS);
+      else setLate({ items, waiting: false });
+    };
+    void ask(true);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [enough]);
+  return enough ? { items: initial, waiting: false } : late;
+}
+
+export function ShowcaseReel({ items: initial }: { items: ShowcaseItem[] }) {
+  const { items, waiting } = useReel(initial);
+
+  if (waiting) {
+    return (
+      <div className={s.reel} role="status" aria-label="กำลังโหลดตัวอย่างผลงาน">
+        {[0, 1].map((row) => (
+          <div key={row} className={`${s.track} ${row ? s.trackRev : ""}`}>
+            {loop(FALLBACK, 6).map((item, i) => (
+              <div key={i} className={`${s.card} ${s.cardLoading} ${s.cardGhost} ${(item.tall ? i : i + row) % 3 === 1 ? s.cardTall : ""}`} aria-hidden />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (items.length >= REEL_MIN) {
     const half = Math.ceil(items.length / 2);
     const first = items.slice(0, half).concat(items.slice(half));
     const second = items.slice(half).concat(items.slice(0, half)).reverse();

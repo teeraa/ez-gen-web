@@ -26,7 +26,9 @@ export interface Project extends EpisodeFields {
 }
 // Legacy standalone projects carry null in all three; episodes of a series carry all of them (title may be null).
 export interface EpisodeFields { seriesId: string | null; episodeNumber: number | null; episodeTitle: string | null }
-export interface ProjectSummary extends EpisodeFields { id: string; name: string; aspectRatio: string; style: string; resolution: string; step: Step; storyStatus: WorkStatus; storyboardStatus: WorkStatus; sceneCount: number; totalShots: number; completedImages: number; coverImageUrl: string | null; coverImageExpiresAt: string | null; updatedAt: string }
+/** How far a film-menu episode is (its work is not in the story and storyboard fields). */
+export interface FilmProgress { shots: number; ready: number; working: number; failed: number; planning: boolean; outline: boolean; exported: boolean }
+export interface ProjectSummary extends EpisodeFields { id: string; name: string; aspectRatio: string; style: string; resolution: string; step: Step; storyStatus: WorkStatus; storyboardStatus: WorkStatus; sceneCount: number; totalShots: number; completedImages: number; coverImageUrl: string | null; coverImageExpiresAt: string | null; updatedAt: string; film?: FilmProgress }
 export interface ProjectList { items: ProjectSummary[]; total: number; page: number; limit: number }
 export type SeriesMode = "director" | "film";
 export interface Series { id: string; revision: number; name: string; mode?: SeriesMode; aspectRatio: string; style: string; resolution: string; characterAssetIds: string[]; episodeCount: number; coverImageUrl: string | null; coverImageExpiresAt: string | null; createdAt: string; updatedAt: string }

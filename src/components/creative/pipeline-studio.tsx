@@ -124,7 +124,13 @@ export function PipelineStudio() {
       const data = await pipelineApi.list();
       setJobs(data.items);
       setListError(false);
-      if (selectionEpoch.current === epoch && !selectedId.current) selectJob(data.items[0] ?? null);
+      if (selectionEpoch.current === epoch && !selectedId.current) {
+        // Work in progress opens by itself, and so does the newest video when it is finished. An old
+        // failure stays in the list below: opening the menu must not start with an error.
+        const active = data.items.find((item) => item.status === 'queued' || item.status === 'processing');
+        const newest = data.items[0];
+        selectJob(active ?? (newest?.status === 'succeeded' ? newest : null));
+      }
     } catch {
       setListError(true);
     } finally {
@@ -719,7 +725,7 @@ export function PipelineStudio() {
             </div>
             {canVoice && (
               <>
-                <CharacterVoicePicker value={voice} onChange={setVoice} disabled={locked} required legend="เสียงพากย์บทพูด (เลือกก่อนพิมพ์บทพูด)" designName={libraryCharacter?.name} />
+                <CharacterVoicePicker value={voice} onChange={setVoice} disabled={locked} required emptyNote={dialogue.trim() ? undefined : 'ถ้าต้องการบทพูด ให้เลือกเสียงก่อน ไม่ใส่บทพูดก็สร้างวิดีโอได้'} legend="เสียงพากย์บทพูด (เลือกก่อนพิมพ์บทพูด)" designName={libraryCharacter?.name} />
                 {useVoice && (
                   <p className={styles.voiceNote}>
                     พากย์แบบภาพยนตร์: สร้างตัวอย่างเสียงก่อน แล้วให้โมเดลวิดีโอพูดบทเองด้วยน้ำเสียงนี้ ปากจึงตรงกับเสียง (ใช้แต้มเสียงเพิ่ม)

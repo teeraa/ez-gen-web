@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import s from "./landing.module.css";
 
 const LINES = ["ศิษย์สำนักใด กล้ามาท้าข้า", "กระบี่ข้าไม่เคยกลับฝักเปล่า", "รับกระบวนท่านี้ไปให้ได้!", "ยุทธภพกว้างใหญ่ จำชื่อข้าไว้"];
 
-export function SubtitleCycle() {
+/** The subtitle on a clip (`children`), and the lines it cycles through. */
+export function SubtitleCycle({ children }: { children: ReactNode }) {
   const [active, setActive] = useState(0);
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -13,6 +14,11 @@ export function SubtitleCycle() {
     return () => clearInterval(timer);
   }, []);
   return (
+    <>
+    <div className={s.subStage}>
+      {children}
+      <span aria-hidden>{LINES[active]}</span>
+    </div>
     <div className={s.subs}>
       {LINES.map((line, i) => (
         <div key={line} className={i === active ? s.subOn : undefined}>
@@ -20,6 +26,7 @@ export function SubtitleCycle() {
         </div>
       ))}
     </div>
+    </>
   );
 }
 

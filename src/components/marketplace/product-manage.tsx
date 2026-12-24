@@ -7,7 +7,8 @@ import w from "@/components/workbench/workbench.module.css";
 import s from "./mp.module.css";
 import { useToast } from "@/components/workbench/workbench-ui";
 import { PLATFORM_LABEL, PRODUCT_STATUS_LABEL, baht, commission, failText, marketplaceApi, safeLink, thaiDate, type Content, type Product, type Publish } from "@/lib/marketplace-api";
-import { Crumbs, KIND_TEXT, ProductForm } from "./marketplace-ui";
+import { KIND_TEXT, ProductForm } from "./marketplace-ui";
+import { PageCrumbs } from "@/components/shell/page-crumbs";
 import { AffiliateLinks, CopyButton } from "./affiliate-links";
 import { ChannelPills } from "./shop-list";
 import { ProductContents, type ContentDraft } from "./product-contents";
@@ -64,7 +65,7 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
   if (error) {
     return (
       <div className={w.page}><div className={s.shell}>
-        <Crumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: "ร้านค้า", href: shopHref }, { label: "ไม่พบสินค้า" }]} />
+        <PageCrumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: "ร้านค้า", href: shopHref }, { label: "ไม่พบสินค้า" }]} />
         <div className={s.empty}><Package aria-hidden /><h3>เปิดสินค้านี้ไม่ได้</h3><p>{error}</p><Link href={shopHref} className={s.btn}>กลับไปหน้าร้านค้า</Link></div>
       </div></div>
     );
@@ -91,7 +92,7 @@ export function ProductManage({ shopId, productId }: { shopId: string; productId
   return (
     <div className={w.page}>
       <div className={s.shell}>
-        <Crumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: product.shopName || "ร้านค้า", href: shopHref }, { label: product.name }]} />
+        <PageCrumbs trail={[{ label: "Marketplace", href: "/studio/marketplace" }, { label: product.shopName || "ร้านค้า", href: shopHref }, { label: product.name }]} />
         <div ref={studioRef} className={s.studio} style={height ? { height } : undefined}>
           <aside className={s.rail} aria-label="สินค้า">
             <div className={s.railTop}>

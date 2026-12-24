@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react"
 
 const SCRIPT = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
 
+// Why the check did not work: our own mark for a script that did not load, else Cloudflare's error code.
+const BLOCKED = "blocked"
+const WRONG_DOMAIN = "110200"
+
 interface TurnstileApi {
   render(el: HTMLElement, options: Record<string, unknown>): string
   reset(id: string): void
@@ -38,7 +42,7 @@ export function Turnstile({ siteKey, action, attempt, onReady }: { siteKey: stri
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<string | null>(null)
   const [token, setToken] = useState("")
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState("")
   const [tries, setTries] = useState(0)
   const notify = useRef(onReady)
   useEffect(() => { notify.current = onReady })
@@ -56,12 +60,12 @@ export function Turnstile({ siteKey, action, attempt, onReady }: { siteKey: stri
         theme: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
         // The token is sent by the hidden input below.
         "response-field": false,
-        callback: (value: string) => { setFailed(false); setToken(value) },
+        callback: (value: string) => { setFailed(""); setToken(value) },
         "expired-callback": () => setToken(""),
         "timeout-callback": () => setToken(""),
-        "error-callback": () => { setToken(""); setFailed(true); return true },
+        "error-callback": (code: unknown) => { setToken(""); setFailed(String(code)); return true },
       })
-    }).catch(() => { if (!gone) setFailed(true) })
+    }).catch(() => { if (!gone) setFailed(BLOCKED) })
     return () => {
       gone = true
       if (widget.current) api()?.remove(widget.current)
@@ -84,8 +88,10 @@ export function Turnstile({ siteKey, action, attempt, onReady }: { siteKey: stri
       <input type="hidden" name="turnstileToken" value={token} />
       {failed && !token && (
         <p role="alert">
-          โหลดการตรวจสอบบอทไม่ได้ ถ้าใช้ตัวบล็อกโฆษณาให้ปิดก่อน{" "}
-          <button type="button" onClick={() => { setFailed(false); setTries((n) => n + 1) }}>ลองอีกครั้ง</button>
+          {failed === BLOCKED ? "โหลดการตรวจสอบบอทไม่ได้ ถ้าใช้ตัวบล็อกโฆษณาให้ปิดก่อน"
+            : failed === WRONG_DOMAIN ? `ยังไม่ได้อนุญาตโดเมน ${window.location.hostname} ใน Cloudflare Turnstile (${failed})`
+            : `ตรวจสอบบอทไม่สำเร็จ (${failed})`}{" "}
+          <button type="button" onClick={() => { setFailed(""); setTries((n) => n + 1) }}>ลองอีกครั้ง</button>
         </p>
       )}
     </div>

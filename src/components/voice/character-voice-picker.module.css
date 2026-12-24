@@ -1,9 +1,9 @@
-/* Works inside both the workbench (--wb-*) and film (--f-*) themes. */
+/* Works inside the workbench (--wb-*), film (--f-*) and สร้างวิดีโอ (--c-*) themes. */
 .box {
-  --cv-border: var(--wb-border, var(--f-border, rgba(127, 127, 127, 0.3)));
-  --cv-muted: var(--wb-muted, var(--f-muted, #888));
-  --cv-card: var(--wb-card-2, var(--f-card, transparent));
-  --cv-primary: var(--wb-primary, var(--f-primary, #5b5bd6));
+  --cv-border: var(--wb-border, var(--f-border, var(--c-line, rgba(127, 127, 127, 0.3))));
+  --cv-muted: var(--wb-muted, var(--f-muted, var(--c-muted, #888)));
+  --cv-card: var(--wb-card-2, var(--f-card, var(--c-bg2, transparent)));
+  --cv-primary: var(--wb-primary, var(--f-primary, var(--c-accent, light-dark(#0066cc, #3d8bfd))));
   margin: 0;
   padding: 10px 12px 12px;
   border: 1px solid var(--cv-border);

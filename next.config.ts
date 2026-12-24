@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
     agentUpgrade: "security",
   },
   distDir: process.env.NEXT_BUILD_DIR || ".next",
+  images: {
+    // Signed pictures from Supabase Storage, resized for lists (components/ui/thumb.tsx).
+    remotePatterns: [{ protocol: "https", hostname: "**.supabase.co", pathname: "/storage/v1/object/sign/**" }],
+  },
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {

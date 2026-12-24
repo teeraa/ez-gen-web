@@ -76,6 +76,7 @@ const UNLISTED_ITEMS: NavItem[] = [
   { href: "/studio/projects", label: "โปรเจกต์", icon: Clapperboard },
   { href: "/studio/story-flow", label: "เรื่องยาว", icon: Clapperboard },
   { href: "/studio/characters", label: "ตัวละคร", icon: Sparkles },
+  { href: "/studio/scenes", label: "ฉาก", icon: Film },
 ];
 
 const ALL_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items), ...ADMIN_GROUP.items, SETTINGS_ITEM, ...UNLISTED_ITEMS];
@@ -84,12 +85,13 @@ export function isActive(path: string, item: NavItem) {
   return item.exact ? path === item.href : path === item.href || path.startsWith(`${item.href}/`);
 }
 
-/** Label of the menu entry the current path belongs to, for the navbar title. */
-export function currentLabel(path: string) {
+/** The menu entry the current path belongs to, for the navbar breadcrumb. */
+export function currentSection(path: string): { label: string; href: string } {
   // Longest match wins, so /studio/characters beats /studio.
   const match = ALL_ITEMS.filter((item) => isActive(path, item) || (!item.exact && path.startsWith(item.href)))
     .sort((a, b) => b.href.length - a.href.length)[0];
-  return match?.label ?? (path.startsWith("/studio") ? "สร้างวิดีโอ" : "หน้าแรก");
+  if (match) return { label: match.label, href: match.href };
+  return path.startsWith("/studio") ? { label: "สร้างวิดีโอ", href: "/studio" } : { label: "หน้าแรก", href: "/" };
 }
 
 /** Second breadcrumb segment for detail pages such as /studio/characters/new or /:id. */

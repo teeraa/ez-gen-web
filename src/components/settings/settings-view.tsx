@@ -6,7 +6,7 @@ import { signOutAction } from "@/app/(auth)/actions";
 import { ChangePasswordForm } from "@/components/settings/change-password-form";
 import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
 import { applyTheme, currentTheme, subscribeTheme, type Theme } from "@/lib/theme";
-import { creativeApi, type ImageCapabilities } from "@/lib/creative-api";
+import { creativeApi, imagePriceText, type ImageCapabilities } from "@/lib/creative-api";
 import w from "@/components/workbench/workbench.module.css";
 import { WorkbenchHead } from "@/components/workbench/workbench-ui";
 import c from "@/components/creative/collection.module.css";
@@ -137,7 +137,7 @@ export function SettingsView({ user, balance }: { user: SettingsUser; balance: S
               </>}
               <div className={c.setRow}>
                 <span>ค่าใช้จ่าย</span>
-                <span className={c.setValue}><small>ระบบใช้ผู้ให้บริการ AI ที่ตั้งค่าไว้ ยังไม่มีข้อมูลราคาประเมิน และอาจมีค่าใช้จ่ายจากผู้ให้บริการ</small></span>
+                <span className={c.setValue}><small>{capability?.pointsPerImage === undefined ? "ดูราคาได้ที่หน้าสร้างภาพก่อนกดสร้าง" : imagePriceText(capability.pointsPerImage)}</small></span>
                 <Link href="/studio/images" className={w.secondary}>ไปหน้าสร้างภาพ <ArrowUpRight aria-hidden /></Link>
               </div>
             </div>

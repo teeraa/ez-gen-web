@@ -78,6 +78,47 @@ export function filmCutSpans(cuts: FilmCut[], seconds: number): { spans: [number
   return { spans: cuts.map((_, k) => [(k * seconds) / cuts.length, ((k + 1) * seconds) / cuts.length]), timed };
 }
 
+const half = (v: number) => Math.round(v * 2) / 2;
+
+/** Gives every segment its own times (from its even split when it had none), on half seconds. */
+function filmTimedCuts(cuts: FilmCut[], seconds: number): FilmCut[] {
+  const { spans, timed } = filmCutSpans(cuts, seconds);
+  if (timed) return cuts;
+  return cuts.map((c, k) => ({ ...c, from: k === 0 ? 0 : half(spans[k][0]), to: k === cuts.length - 1 ? seconds : half(spans[k][1]) }));
+}
+
+/** Splits a whole shot into two segments at its middle; the second cuts to a new angle. */
+export function filmSplitShot(seconds: number, camera: string, action: string): FilmCut[] | null {
+  if (seconds < 1) return null;
+  const mid = Math.max(0.5, Math.min(seconds - 0.5, half(seconds / 2)));
+  return [
+    { camera, action, from: 0, to: mid },
+    { camera: "", action: "", from: mid, to: seconds, same: false },
+  ];
+}
+
+/** Adds a segment by halving the longest one; the new segment cuts to a new angle. Null when none is 1 s long. */
+export function filmAddCut(cuts: FilmCut[], seconds: number): FilmCut[] | null {
+  const timed = filmTimedCuts(cuts, seconds);
+  let k = -1;
+  timed.forEach((c, j) => { if ((c.to ?? 0) - (c.from ?? 0) >= 1 && (k < 0 || (c.to ?? 0) - (c.from ?? 0) > (timed[k].to ?? 0) - (timed[k].from ?? 0))) k = j; });
+  if (k < 0) return null;
+  const from = timed[k].from ?? 0, to = timed[k].to ?? 0;
+  const mid = Math.max(from + 0.5, Math.min(to - 0.5, half((from + to) / 2)));
+  return [...timed.slice(0, k), { ...timed[k], to: mid }, { camera: "", action: "", from: mid, to, same: false }, ...timed.slice(k + 1)];
+}
+
+/** Removes segment k, giving its time to the segment before (or after, for the first). Fewer than two left → no timeline. */
+export function filmRemoveCut(cuts: FilmCut[], seconds: number, k: number): FilmCut[] | undefined {
+  const timed = filmTimedCuts(cuts, seconds);
+  if (timed.length <= 2) return undefined;
+  const gone = timed[k];
+  const rest = timed.filter((_, j) => j !== k);
+  if (k === 0) rest[0] = { ...rest[0], from: 0, same: false };
+  else rest[k - 1] = { ...rest[k - 1], to: gone.to };
+  return rest;
+}
+
 /** Seconds into the clip where the picture hard-cuts to a new angle. */
 export function filmCutTimes(cuts: FilmCut[] | undefined, seconds: number): number[] {
   if (!cuts?.length) return [];
@@ -236,6 +277,14 @@ export function promptSeconds(text: string): number | null {
 
 /** A message about a character, location or prop rather than a position (mirrors filmElementWords). */
 export const ELEMENT_EDIT_PATTERN = /ตัวละคร|สถานที่|ของสำคัญ|องค์ประกอบ|พร็อพ|\b(characters?|locations?|props?|elements?)\b/i;
+/**
+ * With a shot or scene selected, only a change to an element itself ("แก้ตัวละคร…", "เปลี่ยนชุด…")
+ * leaves the selection: a shot request that merely mentions characters ("โคลสอัพแต่ละตัวละคร")
+ * is still about the selected shot.
+ */
+export const ELEMENT_CHANGE_PATTERN = /(แก้|เปลี่ยน|ปรับ|เพิ่ม|ลบ|สร้าง|ตั้ง)\s*(ชื่อ|หน้าตา|ภาพ|เสียง|คำอธิบาย)?\s*(ตัวละคร|สถานที่|ของสำคัญ|องค์ประกอบ|พร็อพ)|หน้าตา|ทรงผม|การแต่งกาย|เสื้อผ้า|รูปลักษณ์|คำอธิบาย|คำบรรยาย|\b(change|edit|rename|redesign)\s+(the\s+)?(characters?|locations?|props?|elements?)\b/i;
+/** "ช็อตนี้", "ฉากนี้", "this shot": the message is about the selection. */
+export const THIS_POSITION_PATTERN = /(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)\s*นี้|\bthis\s+(scene|shot)\b/i;
 
 /** A message that edits the whole episode (mirrors filmWholePattern on the server). */
 export const WHOLE_EPISODE_PATTERN = /ทุก\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|ทั้ง\s*(เรื่อง|ตอน|หมด|คลิป|วิดีโอ|หนัง)|\b(all|every|each)\s+(the\s+)?(scenes?|shots?)\b|\b(whole|entire)\s+(film|episode|video|movie|story|trailer)\b|(ความยาว|ยาว|length|long).{0,30}?[0-9๐-๙]+\s*(นาที|วินาที|minutes?|mins?|seconds?|secs?)|(เหลือ|รวม|เป็น|ลด|เพิ่ม|แบ่ง|แตก|ตัด|จำนวน)\S{0,6}\s*([0-9๐-๙]+|หนึ่ง|สอง|สาม|สี่|ห้า)\s*(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|(ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)ละ\s*([0-9๐-๙]+|หนึ่ง|สอง|สาม|ฉาก|ซีน|ช็อต|ช็อท|ชอต|ชอท)|\b(into|to|only|just)\s+[0-9]+\s+(scenes?|shots?)\b|\b(per|each)\s+(scene|shot)\b/i;

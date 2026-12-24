@@ -2682,56 +2682,112 @@
   height: 36px;
 }
 
-/* ---------- Shot details as a drawer ----------
-   The details no longer take a column: the shot bar has two buttons (shot & scene, cast &
-   dialogue) that open them as a drawer from the left edge of the screen, so the player and
-   the timeline keep the full width. Adding a shot opens it on the new shot. */
-@media (min-width: 1101px) {
-  .studio,
-  .studio[data-details] {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "head" "main" "timeline";
-  }
+/* ---------- Shot details as a sidebar ----------
+   The details take their room from the left of the clip; the timeline below keeps the full width. */
+.studio {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "head" "main" "timeline";
+}
+.studio[data-details] {
+  grid-template-columns: clamp(300px, 36%, 400px) minmax(0, 1fr);
+  grid-template-areas: "inspector head" "inspector main" "timeline timeline";
+}
+.studio .sidebar {
+  position: relative;
+  min-width: 0;
+  padding-bottom: 0;
+  border-left: 0;
+  border-right: 1px solid var(--f-border);
+  overscroll-behavior: contain;
+  animation: filmSideIn 0.18s ease-out;
+}
+@keyframes filmSideIn {
+  from { opacity: 0; transform: translateX(-16px); }
+  to { opacity: 1; transform: none; }
 }
 @media (max-width: 1100px) {
-  .studio,
   .studio[data-details] {
-    grid-template-areas: "head" "main" "timeline";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto;
+    grid-template-areas: "head" "main" "inspector" "timeline";
+  }
+  .studio .sidebar {
+    max-height: 70vh;
+    border-right: 0;
+    border-top: 1px solid var(--f-border);
   }
 }
-/* The drawer is portaled to <body>: it slides in from the left edge of the screen over
-   everything, and a dim scrim covers the rest (a click on it closes the drawer). */
-.drawerLayer {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  color: var(--f-text);
+@media (prefers-reduced-motion: reduce) {
+  .studio .sidebar { animation: none; }
 }
-.drawerScrim {
-  position: absolute;
-  inset: 0;
-  background: rgb(0 0 0 / 0.38);
-  animation: filmDrawerFade 0.18s ease-out;
-}
-.drawerLayer > .drawer {
-  grid-area: auto;
-  position: absolute;
-  top: 0;
+/* Save stays in reach at the bottom however far the fields are scrolled. */
+.sideSave {
+  position: sticky;
   bottom: 0;
-  left: 0;
-  width: min(440px, 92vw);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: auto -16px 0;
+  padding: 10px 16px;
+  border-top: 1px solid var(--f-border);
+  background: var(--f-card);
+}
+.sideSave p {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: light-dark(#b42318, #ff8a7a);
+  font-size: 12.5px;
+}
+.sideSave .primaryBtn {
+  flex: 1;
+  justify-content: center;
+}
+.block .foldHead {
+  display: block;
+}
+.foldHead button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
   border: 0;
-  border-right: 1px solid var(--f-border);
-  box-shadow: 12px 0 32px -12px rgb(0 0 0 / 0.45);
-  animation: filmDrawerIn 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
-@keyframes filmDrawerIn {
-  from { transform: translateX(-100%); }
-  to { transform: none; }
+.foldHead button > svg {
+  margin-left: auto;
+  color: var(--f-muted);
+  transition: transform 0.15s;
 }
-@keyframes filmDrawerFade {
-  from { opacity: 0; }
-  to { opacity: 1; }
+.foldHead button[aria-expanded="false"] > svg {
+  transform: rotate(-90deg);
+}
+.foldHead button:hover > svg { color: var(--f-text); }
+.foldHead button:focus-visible {
+  outline: 2px solid var(--f-primary);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+.foldPreview {
+  margin: -6px 0 0;
+  overflow: hidden;
+  color: var(--f-muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fields[data-tabbed] .block + .block {
+  padding-top: 12px;
+  border-top: 1px solid var(--f-border);
 }
 .detailBtns {
   display: inline-flex;
@@ -2860,13 +2916,13 @@
 
 /* Voice lane: every generated dialogue line as a block that drags along its clip. */
 .tl {
-  --tl-rows: 26px 28px 64px 30px var(--tl-sounds, 32px) 30px;
+  --tl-rows: 26px 28px 64px var(--tl-voice, 30px) var(--tl-sounds, 32px) 30px;
 }
 .tlVoice {
   position: absolute;
   top: 3px;
-  bottom: 3px;
-  padding: 0 6px;
+  height: 23px;
+  padding: 0 4px;
   border: 1px solid color-mix(in srgb, var(--f-primary) 45%, transparent);
   border-radius: 5px;
   background: color-mix(in srgb, var(--f-primary) 16%, var(--f-card));
@@ -2874,10 +2930,15 @@
   font-size: 10.5px;
   text-align: left;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: ew-resize;
   touch-action: none;
+}
+/* The words may be wider than the time they take; they run on past the block to the next line. */
+.tlVoiceText {
+  display: block;
+  width: max-content;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tlVoice b {
   font-weight: 600;
@@ -2886,8 +2947,7 @@
   border-color: var(--f-primary);
 }
 .tlVoice[data-moving] {
-  z-index: 5;
-  overflow: visible;
+  z-index: 5 !important;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
 }
 .tlVoiceAt {
@@ -3110,26 +3170,207 @@
 .soundEdit { display: flex; flex-direction: column; gap: 10px; }
 .soundEdit > .musicBar { border: 1px solid var(--f-border); border-radius: 12px; background: var(--f-card-2); }
 
-/* A line spoken inside the video: a dot where it starts and how long it takes; it cannot be moved. */
+/* A line spoken inside the video: a grey mark of where it is said. It cannot be pressed or moved, so it
+   does not look like the blue lines that can. */
 .tlVoice[data-fixed] {
   padding-left: 14px;
   border-color: transparent;
-  background: color-mix(in srgb, var(--f-primary) 10%, var(--f-card));
-  cursor: pointer;
+  background: color-mix(in srgb, var(--f-muted) 18%, var(--f-card));
+  color: var(--f-muted);
+  cursor: default;
+  user-select: none;
 }
 .tlVoice[data-fixed]::before {
   content: "";
   position: absolute;
-  top: calc(50% - 4px);
-  left: 3px;
-  width: 8px;
-  height: 8px;
+  top: calc(50% - 3px);
+  left: 4px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--f-primary);
+  background: var(--f-muted);
 }
-.tlVoice[data-fixed][data-selected] { border-color: var(--f-primary); }
 
 /* The fade handles show when the block is pointed at or used; always where there is no hover. */
 .tlFadeKnob { box-sizing: border-box; top: 2px; opacity: 0; transition: opacity 0.12s; }
 .tlMusic:is(:hover, :focus-within, [data-dragging]) .tlFadeKnob { opacity: 1; }
 @media (hover: none) { .tlFadeKnob { opacity: 1; } }
+
+/* A sub-shot's start: cut to a new angle or keep the camera (both choices visible, one line). */
+.cutMeta small,
+.cutMeta label {
+  white-space: nowrap;
+}
+.cutMode {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--f-card-2);
+}
+.cutMode button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cutMode button[aria-checked="true"] {
+  background: var(--f-card);
+  color: var(--f-text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+.cutMode button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.cutMeta .cutRemove {
+  margin-left: auto;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--f-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--f-muted);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.cutAdd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding-top: 8px;
+}
+.cutAdd button {
+  height: 30px;
+  padding: 0 12px;
+  border: 1px dashed var(--f-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--f-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.cutAdd small {
+  color: var(--f-muted);
+  font-size: 12px;
+}
+.cutRemove:disabled,
+.cutAdd button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+/* The red pin can be held anywhere along its line; the strip around it is wider than the line. */
+.tlPlayhead {
+  left: 0;
+  width: 9px;
+  margin-left: -4.5px;
+  background: linear-gradient(#e5484d, #e5484d) center / 2px 100% no-repeat;
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+  will-change: transform;
+}
+.tlPlayhead::before {
+  left: -2.5px;
+  width: 14px;
+  height: 14px;
+}
+.tl[data-dragging] .tlPlayhead { pointer-events: none; }
+
+/* Waiting for the server. */
+.tlAdding {
+  position: absolute;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px dashed #12a594;
+  border-radius: 5px;
+  background: color-mix(in srgb, #12a594 14%, var(--f-card));
+  font-size: 11px;
+  white-space: nowrap;
+}
+.tlMusic[data-removing] {
+  opacity: 0.55;
+  pointer-events: none;
+}
+.tl[data-saving] :is(.tlShot, .tlScene, .tlHandle) {
+  pointer-events: none;
+}
+.tl[data-saving] :is(.tlShot, .tlScene) {
+  opacity: 0.6;
+}
+.tlSaving {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 7px 14px;
+  border: 1px solid var(--f-border);
+  border-radius: 999px;
+  background: var(--f-card);
+  box-shadow: 0 6px 20px -6px rgb(0 0 0 / 0.35);
+  font-size: 13px;
+  transform: translate(-50%, -50%);
+}
+
+/* A quiet play button in the middle of the picture; clear once the pointer is over the picture. */
+.bigPlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  padding: 0 0 0 4px;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  opacity: 0.45;
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition: opacity 0.15s, background-color 0.15s;
+}
+.player:hover .bigPlay { opacity: 0.8; }
+.bigPlay:hover,
+.bigPlay:focus-visible {
+  background: rgb(0 0 0 / 0.75);
+  opacity: 1 !important;
+}
+.bigPlay[data-playing] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+
+/* With the sidebar open the clip column is narrow: the make buttons wrap instead of running out. */
+.studio[data-details] .makeRow { flex-wrap: wrap; }
+.studio[data-details] .shotBox {
+  flex-wrap: wrap;
+  max-width: 100%;
+  min-width: 0;
+}
+@media (min-width: 1101px) {
+  /* On a short screen the picture gives way before the buttons are cut off. */
+  .studio[data-details] .studioMain > .screen { min-height: 110px; }
+  .studio[data-details] .makeBar { flex: none; }
+}

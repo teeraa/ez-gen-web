@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { getShowcase } from "@/lib/showcase";
 import { EditorDemo } from "@/components/landing/editor-demo";
 import { SubtitleCycle, VoiceWave } from "@/components/landing/feature-bits";
@@ -9,9 +9,10 @@ import { FlowDemo } from "@/components/landing/flow-demo";
 import { HeroComposer } from "@/components/landing/hero-composer";
 import { CharacterDefs, Figure, Scene } from "@/components/landing/scenes";
 import { ShowcaseMedia, ShowcaseStill } from "@/components/landing/showcase-media";
-import { pickLandscape } from "@/components/landing/showcase-pick";
+import { pickLandscape, pickReel } from "@/components/landing/showcase-pick";
 import { ShowcaseReel } from "@/components/landing/showcase-reel";
 import { PublicNav } from "@/components/landing/public-nav";
+import { StartLink } from "@/components/landing/start-link";
 import { ThemeRoot } from "@/components/landing/theme-root";
 import { AppChrome } from "@/components/shell/app-chrome";
 import { ShellColumn, ShellFrame } from "@/components/shell/shell-frame";
@@ -36,9 +37,6 @@ export default async function Home() {
   const videos = items.filter((item) => item.mediaType !== "image" && item.slot !== "character" && item.slot !== "product");
   const shots = videos.filter((item) => item.slot === "editor");
   const showcased = videos.filter((item) => item.slot !== "editor");
-  // The reel shows only the clips curated for it (slot "reel"); the editor-demo shots fill it
-  // only when nothing is curated for the reel.
-  const reel = showcased.length ? showcased : shots;
   const character = items.find((item) => item.slot === "character");
   const product = items.find((item) => item.slot === "product");
   // Character Lock only claims "same character" when the shots really share one.
@@ -77,7 +75,7 @@ export default async function Home() {
                   </p>
                   <HeroComposer />
                 </div>
-                <ShowcaseReel items={reel} />
+                <ShowcaseReel items={pickReel(items)} />
               </section>
 
               <section id="flow" className={s.section}>
@@ -164,7 +162,7 @@ export default async function Home() {
                     <div className={`${s.tile} ${s.tB} ${s.reveal} ${s.d1}`}>
                       <h3>ซับไทยอัตโนมัติ</h3>
                       <p>ถอดเสียงไทย วางซับตรงจังหวะพูด</p>
-                      <SubtitleCycle />
+                      <SubtitleCycle>{shots[0] ? <ShowcaseMedia item={pickLandscape(shots, 1) ?? shots[0]} /> : <><Scene kind="sunset" still /><Figure /></>}</SubtitleCycle>
                     </div>
                     <div className={`${s.tile} ${s.tC} ${s.reveal}`}>
                       <h3>เรื่องยาวหลายฉาก</h3>
@@ -183,7 +181,6 @@ export default async function Home() {
                       <div className={s.prod}>{product ? <ShowcaseStill item={product} /> : <Scene kind="studio" still />}</div>
                     </div>
                     <div className={`${s.tile} ${s.tE} ${s.reveal} ${s.d2}`}>
-                      <span className={s.badge}>เร็ว ๆ นี้</span>
                       <h3>เสียงพากย์ไทย</h3>
                       <p>ผูกเสียงไว้กับตัวละคร พูดด้วยเสียงเดิมทุกฉาก</p>
                       <VoiceWave />
@@ -202,9 +199,7 @@ export default async function Home() {
                       อยู่ห่างแค่ประโยคเดียว
                     </h2>
                     <p>เริ่มจากแบบร่าง 480p เห็นราคาก่อนกดสร้างทุกครั้ง พอใจแล้วค่อยต่อยอดเป็นฉบับสมบูรณ์</p>
-                    <Link className={`${s.btn} ${s.ctaBtn}`} href="/signup">
-                      เริ่มสร้างเลย <ArrowRight size={16} />
-                    </Link>
+                    <StartLink className={`${s.btn} ${s.ctaBtn}`} />
                     <div className={s.facts}>
                       <div>
                         <b>480p</b>แบบร่างไว้ลองไอเดีย

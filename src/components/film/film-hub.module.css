@@ -93,8 +93,18 @@
 }
 .episode > div:last-child {
   top: 50%;
-  right: 132px;
+  right: 16px;
   transform: translateY(-50%);
+}
+/* Rename and delete take the place of "เปิดแชต", so they never cover the status. */
+.episode:hover .open,
+.episode:focus-within .open {
+  visibility: hidden;
+}
+@media (hover: none) {
+  .episode .open {
+    visibility: hidden;
+  }
 }
 .episodeLink {
   display: flex;
@@ -226,6 +236,7 @@
   }
   .episodeLink {
     flex-wrap: wrap;
+    padding-right: 100px;
   }
   .episode > div:last-child {
     top: 8px;

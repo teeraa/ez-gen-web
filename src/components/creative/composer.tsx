@@ -22,6 +22,7 @@ import {
   CreativeApiError,
   imageAssetFromJob,
   type ImageCapabilities,
+  imagePriceText,
 } from "@/lib/creative-api";
 import {
   prepareImageSubmission,
@@ -546,7 +547,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
             {publicView
               ? `${subject}ของคุณเริ่มจากไอเดียเดียว`
               : capability?.enabled && capability.connectionMode !== "fixture"
-                ? "ใช้ผู้ให้บริการ AI ที่ตั้งค่าไว้ ยังไม่มีข้อมูลราคาประเมิน และอาจมีค่าใช้จ่ายจากผู้ให้บริการ"
+                ? imagePriceText(capability.pointsPerImage)
                 : "บันทึกภาพที่สร้างเสร็จไว้ในคลังส่วนตัวได้"}
           </span>
         </footer>
@@ -636,7 +637,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
             <ul className={ui.tips}>
               <li><b>ยิ่งละเอียดยิ่งดี</b> บอกรูปลักษณ์ วัสดุ สี แสง และฉากหลัง</li>
               <li><b>ใช้ภาพอ้างอิง</b> เมื่ออยากให้รูปทรงหรือใบหน้าใกล้เคียงต้นฉบับ</li>
-              <li><b>บันทึกลงคลัง</b> เพื่อนำ{subject}ไปใช้ซ้ำในวิดีโอและงานผู้กำกับ</li>
+              <li><b>บันทึกลงคลัง</b> เพื่อนำ{subject}ไปใช้ซ้ำในวิดีโอและภาพยนตร์</li>
             </ul>
             <Link href="/studio/library" className="plain-control">ดู{subject}ในคลังผลงาน <ArrowUpRight /></Link>
           </div>
