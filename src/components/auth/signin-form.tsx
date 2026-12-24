@@ -7,8 +7,10 @@ import { LogIn } from "lucide-react"
 import { signInAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
 import { GoogleError, GoogleSignIn, OrDivider } from "./google-signin"
+import { Turnstile } from "./turnstile"
 
-export function SignInForm({ google, passwordSignup }: { google: boolean; passwordSignup: boolean }) {
+export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
+  const [human, setHuman] = useState(false)
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signInAction, {})
   const [email, setEmail] = useState(state.email ?? "")
@@ -40,7 +42,8 @@ export function SignInForm({ google, passwordSignup }: { google: boolean; passwo
         <Input label="รหัสผ่าน" name="password" type="password" autoComplete="current-password" required
           value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
-        <Button type="submit" variant="primary" size="lg" loading={pending} icon={<LogIn />} className="mt-1 w-full">
+        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="login" attempt={state} onReady={setHuman} />}
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || (!!turnstileSiteKey && !human)} icon={<LogIn />} className="mt-1 w-full">
           เข้าสู่ระบบ
         </Button>
       </form>

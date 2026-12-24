@@ -8,6 +8,8 @@ const AUTHORIZE_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 export interface AuthOptions {
   passwordSignup: boolean;
   google: { clientId: string; redirectUrl: string } | null;
+  /** Cloudflare Turnstile's public key; empty = no human check. */
+  turnstileSiteKey?: string;
 }
 
 /** Null when the API cannot be reached or does not know the endpoint yet. */

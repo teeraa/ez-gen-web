@@ -56,6 +56,7 @@ function Thai() {
         <li>ผู้ให้บริการโมเดล AI ที่ประมวลผลรูป ข้อความ และเสียงเพื่อสร้างผลงาน</li>
         <li>ผู้ให้บริการคลาวด์ที่เก็บไฟล์และให้บริการระบบ</li>
         <li>แพลตฟอร์มที่คุณสั่งให้ส่งผลงานไป เช่น TikTok</li>
+        <li>Cloudflare ซึ่งตรวจว่าผู้เข้าสู่ระบบหรือสมัครสมาชิกเป็นคนจริง (Turnstile) จากข้อมูลเบราว์เซอร์และหมายเลข IP</li>
         <li>หน่วยงานรัฐเมื่อกฎหมายกำหนด</li>
       </ul>
 
@@ -136,6 +137,7 @@ function English() {
         <li>AI model providers that process images, text and audio to create your output.</li>
         <li>Cloud providers that store files and run the service.</li>
         <li>Platforms you tell us to send your output to, such as TikTok.</li>
+        <li>Cloudflare, which checks from browser data and the IP address that a person is signing in or signing up (Turnstile).</li>
         <li>Authorities, when the law requires it.</li>
       </ul>
 

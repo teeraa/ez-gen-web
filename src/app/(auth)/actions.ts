@@ -39,7 +39,7 @@ export async function signInAction(
   }
 
   try {
-    const session = await authenticate("login", { email, password });
+    const session = await authenticate("login", { email, password, turnstileToken: text(formData, "turnstileToken") });
     await startSession(session.accessToken, session.expiresAt);
   } catch (error) {
     return {
@@ -77,6 +77,7 @@ export async function signUpAction(
       email,
       password,
       displayName: name,
+      turnstileToken: text(formData, "turnstileToken"),
     });
     await startSession(session.accessToken, session.expiresAt);
   } catch (error) {

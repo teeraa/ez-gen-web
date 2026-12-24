@@ -4684,3 +4684,21 @@ select:disabled {
   background: currentColor;
   opacity: 0.25;
 }
+
+/* Cloudflare Turnstile: its box is 65px high, kept free so the form does not jump when it loads. */
+.turnstile > div {
+  min-height: 65px;
+}
+.turnstile p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.turnstile p button {
+  border: 0;
+  background: none;
+  color: var(--purple-light);
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

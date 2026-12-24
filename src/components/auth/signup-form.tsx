@@ -1,14 +1,16 @@
 "use client"
 
-import { useActionState } from "react"
+import { useActionState, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { UserPlus } from "lucide-react"
 import { signUpAction, type AuthFormState } from "@/app/(auth)/actions"
 import { Button, ErrorNotice, Input } from "@/components/ui"
 import { GoogleSignIn, OrDivider } from "./google-signin"
+import { Turnstile } from "./turnstile"
 
-export function SignUpForm({ google, passwordSignup }: { google: boolean; passwordSignup: boolean }) {
+export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { google: boolean; passwordSignup: boolean; turnstileSiteKey: string }) {
+  const [human, setHuman] = useState(false)
   const next = useSearchParams().get("next") ?? "/studio/dashboard"
   const [state, formAction, pending] = useActionState<AuthFormState, FormData>(signUpAction, {})
   const errors = state.fieldErrors ?? {}
@@ -38,7 +40,8 @@ export function SignUpForm({ google, passwordSignup }: { google: boolean; passwo
         <Input label="ยืนยันรหัสผ่าน" name="confirm" type="password" autoComplete="new-password" required
           error={errors.confirm} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
-        <Button type="submit" variant="primary" size="lg" loading={pending} icon={<UserPlus />} className="mt-1 w-full">
+        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="signup" attempt={state} onReady={setHuman} />}
+        <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || (!!turnstileSiteKey && !human)} icon={<UserPlus />} className="mt-1 w-full">
           สร้างบัญชี
         </Button>
         <p className="m-0 text-center text-[10px] leading-relaxed text-text-subtle">
