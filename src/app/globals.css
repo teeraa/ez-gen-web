@@ -4691,8 +4691,8 @@ select:disabled {
 }
 
 /* Cloudflare Turnstile: its box is 65px high, kept free so the form does not jump when it loads. */
-.turnstile {
-  margin-bottom: 16px;
+.google-signin + .turnstile {
+  margin-top: 16px;
 }
 .turnstile > div {
   min-height: 65px;

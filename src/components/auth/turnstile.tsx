@@ -30,11 +30,11 @@ function loadTurnstile(): Promise<TurnstileApi> {
 }
 
 /**
- * Cloudflare's human check for the whole page: its token goes along with the form whose id is `form` as
- * `turnstileToken`, and `onReady` tells the page when its buttons may be used. A token works once, so every new `attempt` (the last answer of the form)
- * asks for another.
+ * Cloudflare's human check for the whole page: inside a form its token goes along as `turnstileToken`, and
+ * `onReady` tells the page when its buttons may be used. A token works once, so every new `attempt` (the
+ * last answer of the form) asks for another.
  */
-export function Turnstile({ siteKey, form, action, attempt, onReady }: { siteKey: string; form: string; action: "login" | "signup"; attempt: unknown; onReady: (ready: boolean) => void }) {
+export function Turnstile({ siteKey, action, attempt, onReady }: { siteKey: string; action: "login" | "signup"; attempt: unknown; onReady: (ready: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<string | null>(null)
   const [token, setToken] = useState("")
@@ -81,7 +81,7 @@ export function Turnstile({ siteKey, form, action, attempt, onReady }: { siteKey
   return (
     <div className="turnstile">
       <div ref={box} />
-      <input type="hidden" form={form} name="turnstileToken" value={token} />
+      <input type="hidden" name="turnstileToken" value={token} />
       {failed && !token && (
         <p role="alert">
           โหลดการตรวจสอบบอทไม่ได้ ถ้าใช้ตัวบล็อกโฆษณาให้ปิดก่อน{" "}

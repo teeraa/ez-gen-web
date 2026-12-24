@@ -27,12 +27,13 @@ export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { googl
         </div>
       </div>
 
-      {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} form="signup-form" action="signup" attempt={state} onReady={setHuman} />}
       {google && <GoogleSignIn label="สมัครด้วย Google" next={next} disabled={locked} />}
       {google && passwordSignup && <OrDivider />}
+      {/* Without the form, the check still has to open the Google button. */}
+      {!passwordSignup && turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="signup" attempt={state} onReady={setHuman} />}
 
       {/* key resets the uncontrolled inputs' defaultValue after each server round-trip */}
-      {passwordSignup && <form key={`${state.name}|${state.email}`} id="signup-form" action={formAction} className="flex flex-col gap-3.5">
+      {passwordSignup && <form key={`${state.name}|${state.email}`} action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="ชื่อที่แสดง" name="name" autoComplete="name" required maxLength={100}
           defaultValue={state.name} error={errors.name} placeholder="เช่น Jordan Davis" />
@@ -43,6 +44,7 @@ export function SignUpForm({ google, passwordSignup, turnstileSiteKey }: { googl
         <Input label="ยืนยันรหัสผ่าน" name="confirm" type="password" autoComplete="new-password" required
           error={errors.confirm} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
+        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="signup" attempt={state} onReady={setHuman} />}
         <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || locked} icon={<UserPlus />} className="mt-1 w-full">
           สร้างบัญชี
         </Button>

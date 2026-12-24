@@ -29,7 +29,6 @@ export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { googl
       </div>
 
       <GoogleError />
-      {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} form="signin-form" action="login" attempt={state} onReady={setHuman} />}
       {google && (
         <>
           <GoogleSignIn label="เข้าสู่ระบบด้วย Google" next={next} disabled={locked}
@@ -38,13 +37,14 @@ export function SignInForm({ google, passwordSignup, turnstileSiteKey }: { googl
         </>
       )}
 
-      <form id="signin-form" action={formAction} className="flex flex-col gap-3.5">
+      <form action={formAction} className="flex flex-col gap-3.5">
         <input type="hidden" name="next" value={next} />
         <Input label="อีเมล" name="email" type="email" autoComplete="email" required
           value={email} onChange={e => setEmail(e.target.value)} placeholder="you@example.com" />
         <Input label="รหัสผ่าน" name="password" type="password" autoComplete="current-password" required
           value={password} onChange={e => setPassword(e.target.value)} placeholder="••••••••" />
         {state.error && <ErrorNotice message={state.error} />}
+        {turnstileSiteKey && <Turnstile siteKey={turnstileSiteKey} action="login" attempt={state} onReady={setHuman} />}
         <Button type="submit" variant="primary" size="lg" loading={pending} disabled={pending || locked} icon={<LogIn />} className="mt-1 w-full">
           เข้าสู่ระบบ
         </Button>
