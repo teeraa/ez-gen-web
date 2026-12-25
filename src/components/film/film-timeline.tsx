@@ -318,7 +318,7 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
   };
   const shotTo = drag?.kind === "shot" ? dropIndex(shots, drag.index, drag.dx) : -1;
   const sceneTo = drag?.kind === "scene" ? dropIndex(scenes, drag.index, drag.dx) : -1;
-  const lineStack = stackLines(lines, zoom);
+  const lineStack = stackLines(lines, shots, zoom);
   const marker = drag?.kind === "shot" && shotTo !== drag.index ? dropAt(shots, drag.index, shotTo)
     : drag?.kind === "scene" && sceneTo !== drag.index ? dropAt(scenes, drag.index, sceneTo) : null;
 
@@ -513,18 +513,24 @@ const LINE_TOUCH = 0.15;
 /** The widest a line's block gets to hold its words. */
 const LINE_MAX_PX = 260;
 
+/** Where a line's block ends on the film, in seconds: one that runs past its shot is drawn up to the shot's end. */
+const lineEnd = (l: TimelineLine, shots: TimelineShot[]) => {
+  const shot = shots[l.shot], end = l.clipStart + l.at + l.seconds;
+  return shot ? Math.min(end, shot.start + shot.seconds) : end;
+};
+
 /**
  * Where each dialogue line goes. A line is often shorter than its words, so its block is
  * widened to hold them, up to the next line (`room`, in px). Lines share one row at any zoom, their words cut
  * short when there is no room; only lines spoken at the same time go on separate rows.
  */
-function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room: number[]; count: number } {
+function stackLines(lines: TimelineLine[], shots: TimelineShot[], zoom: number): { rows: number[]; room: number[]; count: number } {
   const starts = lines.map((l) => (l.clipStart + l.at) * zoom);
   const rows = lines.map(() => 0);
   const room = lines.map(() => Infinity);
   const last: number[] = []; // the line that ends each row
   lines.map((_, k) => k).sort((a, b) => starts[a] - starts[b] || a - b).forEach((k) => {
-    const free = (row: number) => starts[k] - (starts[last[row]] + lines[last[row]].seconds * zoom);
+    const free = (row: number) => starts[k] - lineEnd(lines[last[row]], shots) * zoom;
     let row = last.findIndex((_, r) => free(r) >= -LINE_TOUCH * zoom);
     if (row < 0 && last.length < LINE_ROWS_MAX) row = last.length;
     // Every row is taken: use the one that leaves the earlier line the most room.
@@ -561,7 +567,7 @@ function readableZoom(lines: TimelineLine[], shots: TimelineShot[], total: numbe
   sorted.forEach(({ l, start }, k) => {
     const next = sorted[k + 1]?.start ?? Infinity;
     const shot = shots[l.shot];
-    if (next - start >= l.seconds - LINE_TOUCH && Number.isFinite(next)) need = Math.max(need, Math.ceil(LINE_LABEL_PX / (next - start)));
+    if (next >= lineEnd(l, shots) - LINE_TOUCH && next > start && Number.isFinite(next)) need = Math.max(need, Math.ceil(LINE_LABEL_PX / (next - start)));
     const space = Math.min(next, shot ? shot.start + shot.seconds : Infinity) - start;
     if (space > 0.2) need = Math.max(need, Math.min(READ_ZOOM_MAX, Math.ceil(labelWidth(l) / space)));
   });

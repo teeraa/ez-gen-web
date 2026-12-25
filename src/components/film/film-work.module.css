@@ -3499,3 +3499,42 @@
   .tl { --tl-rows: 22px 26px 54px var(--tl-voice, 30px) var(--tl-sounds, 32px) 28px; }
   .tlAddScene:not([data-lane="scene"]) { top: 9px; }
 }
+
+/* The shot bar stays on one line: it sheds words as its own width shrinks (the full text is in the
+   tooltips), and only wraps when even the short form cannot fit. */
+.makeBar { container: film-bar / inline-size; }
+.shotBox > :not(.shotWho) { flex: none; }
+@container film-bar (min-width: 600px) {
+  .studio .makeBar > .makeRow,
+  .studio .makeRow > .shotBox { flex-wrap: nowrap; }
+  .studio :is(.transport, .detailBtns) { flex: none; }
+  .studio .shotWho {
+    flex: 0 1 auto;
+    min-width: 78px;
+  }
+  .shotWho small { overflow: hidden; }
+  .shotWho small > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@container film-bar (max-width: 1200px) {
+  .shotBox:has(.redubBtn):has(.redraftBtn) :is(.redubBtn, .redraftBtn) .btnWord { display: none; }
+}
+@container film-bar (max-width: 1010px) {
+  .shotBox .unit { display: none; }
+  .studio .detailBtns button { padding: 0 8px; }
+  .studio .detailBtns button span { display: none; }
+}
+@container film-bar (max-width: 750px) {
+  .studio .makeRow > .shotBox { gap: 5px; }
+  .studio .makeBar .makeRow .shotBox > :is(.primaryBtn, .ghostBtn) { padding: 0 8px; }
+}
+@container film-bar (max-width: 700px) {
+  .shotBox :is(.redubBtn, .redraftBtn) .btnWord { display: none; }
+  .studio .makeBar > .makeRow:has(.redubBtn):has(.redraftBtn) { flex-wrap: wrap; }
+}
+@container film-bar (max-width: 650px) {
+  .shotBox > .primaryBtn > svg { display: none; }
+  .studio .makeBar > .makeRow:has(.redraftBtn) { flex-wrap: wrap; }
+}

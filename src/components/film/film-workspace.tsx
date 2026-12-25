@@ -1434,25 +1434,26 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                         const outdated = v.voice === "outdated" || v.voice === "failed";
                         const where = `ฉาก ${sceneOf + 1} · ช็อต ${shotInScene}`;
                         return (
-                          <button type="button" className={outdated ? x.primaryBtn : x.ghostBtn} disabled={updating || dirty}
+                          <button type="button" className={`${outdated ? x.primaryBtn : x.ghostBtn} ${x.redubBtn}`} disabled={updating || dirty}
+                            aria-label={updating ? "กำลังพากย์ใหม่" : `${outdated ? "อัปเดตเสียงพากย์" : "พากย์เสียงใหม่"} ${points} แต้ม`}
                             title={dirty ? "บันทึกช็อตก่อน" : outdated ? "พากย์บทพูดปัจจุบันทับคลิปเดิม ไม่ต้องสร้างวิดีโอใหม่" : "สร้างเสียงพากย์ชุดใหม่ (เทคใหม่) ทับคลิปเดิม ตำแหน่งบรรทัดคงเดิม ไม่ต้องสร้างวิดีโอใหม่"}
                             onClick={() => redubShot(sid, where, points)}>
-                            {updating ? <LoaderCircle size={14} className={f.spin} /> : <Mic size={14} aria-hidden />} {updating ? "กำลังพากย์ใหม่…" : outdated ? `อัปเดตเสียงพากย์ · ${points} แต้ม` : `พากย์เสียงใหม่ · ${points} แต้ม`}
+                            {updating ? <LoaderCircle size={14} className={f.spin} /> : <Mic size={14} aria-hidden />} {updating ? <span className={x.btnWord}>กำลังพากย์ใหม่…</span> : <span><span className={x.btnWord}>{outdated ? "อัปเดตเสียงพากย์" : "พากย์เสียงใหม่"} · </span>{points}<span className={x.unit}> แต้ม</span></span>}
                           </button>
                         );
                       })()}
                       {v?.canFinalize && !dirty ? (
                         <>
-                          <button type="button" className={x.ghostBtn} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || `สร้าง draft ใหม่ของช็อตนี้ · ${shotCost(newKind, s)} แต้ม`} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
-                            <RefreshCw size={14} aria-hidden /> draft ใหม่ · {shotCost(newKind, s)}
+                          <button type="button" className={`${x.ghostBtn} ${x.redraftBtn}`} aria-label={`สร้าง draft ใหม่ ${shotCost(newKind, s)} แต้ม`} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || `สร้าง draft ใหม่ของช็อตนี้ · ${shotCost(newKind, s)} แต้ม`} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
+                            <RefreshCw size={14} aria-hidden /> <span><span className={x.btnWord}>draft ใหม่ · </span>{shotCost(newKind, s)}</span>
                           </button>
                           <button type="button" className={x.primaryBtn} disabled={busy.includes(`video:${s.id}`)} title="ใช้ draft นี้ทำเป็นวิดีโอตัวเต็ม 1080p ภาพและการเคลื่อนไหวคงเดิม" onClick={() => s.id && makeVideo(s.id, s.seconds, "finalize", v.modelId || videoModel)}>
-                            <Sparkles size={15} aria-hidden /> ทำเป็นตัวเต็ม 1080p · {shotCost("finalize", s)} แต้ม
+                            <Sparkles size={15} aria-hidden /> <span>ทำเป็นตัวเต็ม 1080p · {shotCost("finalize", s)}<span className={x.unit}> แต้ม</span></span>
                           </button>
                         </>
                       ) : (
                         <button type="button" className={x.primaryBtn} disabled={!!cannot || lockedByVideo || busy.includes(`video:${s.id}`)} title={cannot || undefined} onClick={() => s.id && makeVideo(s.id, s.seconds, newKind)}>
-                          {lockedByVideo ? <><LoaderCircle size={15} className={f.spin} /> กำลังสร้าง {v?.progress ?? 0}%</> : <><Play size={15} aria-hidden /> {newKind === "draft" ? (v?.status === "succeeded" ? "สร้าง draft ใหม่" : "สร้าง draft") : v?.status === "succeeded" ? `สร้างใหม่ ${ep.resolution}` : `สร้างวิดีโอ ${ep.resolution}`} · {shotCost(newKind, s)} แต้ม</>}
+                          {lockedByVideo ? <><LoaderCircle size={15} className={f.spin} /> กำลังสร้าง {v?.progress ?? 0}%</> : <><Play size={15} aria-hidden /> <span>{newKind === "draft" ? (v?.status === "succeeded" ? "สร้าง draft ใหม่" : "สร้าง draft") : v?.status === "succeeded" ? `สร้างใหม่ ${ep.resolution}` : `สร้างวิดีโอ ${ep.resolution}`} · {shotCost(newKind, s)}<span className={x.unit}> แต้ม</span></span></>}
                         </button>
                       )}
                       {s.id && v && (v.canEdit || (v.mode === "edit" && active(v.status))) && (
