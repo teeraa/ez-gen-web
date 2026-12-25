@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PageCrumbs } from "@/components/shell/page-crumbs";
+import { useCompactRail } from "@/components/shell/shell-frame";
 import {
   AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Film, HelpCircle, Link2, LoaderCircle, MapPin,
   FileText, MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
@@ -103,6 +104,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   // Shot details open as a sidebar beside the clip (a click on a shot, the shot-bar buttons, or
   // adding a shot); the timeline keeps its full width, so it never jumps under the pointer.
   const [detailsOpen, showDetails] = useState(false);
+  useCompactRail();
   /** How a shot opened before the timeline's join button made it continue the previous one. */
   const openedAs = useRef(new Map<string, ShotDraft["transition"]>());
   // Sidebar sections the user opened or closed; the long directions start closed.
@@ -932,7 +934,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               const url = sv?.status === "succeeded" ? (sv.rawUrl && sv.lines.length ? sv.rawUrl : sv.url) : null;
               // The clip's own audio is muted under dubbed lines (the model may still speak them), unless
               // it is the scene's ambience with the model's speech already turned down (separate dub).
-              return { url, start: starts[k], seconds: shotLength(sh), trimIn: sh.trimIn ?? 0, muted: !!(sv?.rawUrl && sv.lines.length && !sv.ambience), blend: blends[k] };
+              return { url, start: starts[k], seconds: shotLength(sh), trimIn: Math.max(sh.trimIn ?? 0, sh.transition === "continue" && sv?.start === "frame" ? 1 / 24 : 0), muted: !!(sv?.rawUrl && sv.lines.length && !sv.ambience), blend: blends[k] };
             });
             // Where a shot's dialogue lines are now (seconds from the clip start): moved, generated or estimated.
             const linesOf = (sh: ShotDraft) => {
@@ -1014,6 +1016,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
               : v?.status === "succeeded" && v.voice === "failed" ? { tone: "error", text: "อัปเดตเสียงไม่สำเร็จ", full: v.voiceMessage ?? undefined }
               : v?.status === "succeeded" && v.voice === "legacy" && v.speech !== "native" ? { tone: "warn", text: "คลิปรุ่นเก่า เปลี่ยนเสียงต้องสร้างใหม่", full: "คลิปนี้สร้างก่อนระบบแยกเสียงพากย์ ถ้าเปลี่ยนเสียงตัวละคร ต้องสร้างวิดีโอช็อตนี้ใหม่" }
               : cannot && !lockedByVideo ? { tone: "muted", text: cannot }
+              : v?.status === "succeeded" && s.transition === "continue" && v.start === "reference" ? { tone: "warn", text: "ต่อภาพไม่สำเร็จ ภาพอาจกระโดด", full: "บริการไม่รับเฟรมสุดท้ายของช็อตก่อน (มักเป็นเพราะใบหน้าสมจริง) คลิปนี้จึงสร้างจากภาพอ้างอิงแทน ไม่ได้เริ่มจากภาพสุดท้ายของช็อตก่อน ลองสร้างใหม่ หรือเปลี่ยนเป็น “เปลี่ยนมุมกล้อง”" }
+              : v?.status === "succeeded" && s.transition === "continue" && v.start === "loose" ? { tone: "warn", text: "ต่อภาพแบบหลวม (มีบทพูด)", full: "ช็อตที่มีเสียงพูดส่งเฟรมสุดท้ายของช็อตก่อนได้แค่เป็นภาพอ้างอิง ไม่ใช่ภาพแรก มุม ระยะ หรือซ้ายขวาจึงอาจคลาดได้" }
               : v?.status === "succeeded" && v.mode === "edit" ? { tone: "ok", text: "แก้ไขคลิปแล้ว", full: v.edit ? `แก้ล่าสุด: ${v.edit}` : "คลิปนี้คือผลที่แก้แล้ว" }
               : null;
             const xp = ep.export;
@@ -1268,6 +1272,16 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           <Link2 size={16} aria-hidden /><span><strong>ต่อภาพจาก{i > 0 ? positionLabel(shots, i - 1) : "ช็อตก่อน"}</strong><small>{i === 0 ? "ช็อตแรกต้องเริ่มฉากใหม่" : "ไม่ตัดภาพ ใช้เฟรมสุดท้ายของช็อตก่อนเป็นภาพแรก"}</small></span>
                         </button>
                       </div>
+                      {s.transition === "continue" && i > 0 && (() => {
+                        const prev = shots[i - 1];
+                        const notes = [
+                          s.dialogue.length > 0 ? "ช็อตต่อภาพที่มีบทพูดใช้เสียงพากย์ทับเสมอ (บริการรับเสียงคู่กับภาพแรกไม่ได้): ภาพต่อตรงจากช็อตก่อน ปากขยับตามจังหวะแต่ไม่ตรงคำ ถ้าต้องการปากตรง ให้ใช้ “เปลี่ยนมุมกล้อง”" : "",
+                          (prev.trimOut ?? 0) > 0 ? `${positionLabel(shots, i - 1)} ถูกตัดท้าย ${prev.trimOut} วิ ภาพสุดท้ายที่ใช้ต่อจึงไม่ใช่ภาพที่เห็นตอนเล่น รอยต่อจะกระโดด` : "",
+                          (s.trimIn ?? 0) > 0 ? `ช็อตนี้ถูกตัดหัว ${s.trimIn} วิ ภาพเปิดจึงไม่ต่อจากช็อตก่อน` : "",
+                          s.blend && s.blend !== "none" ? "ช็อตนี้ตั้งรอยต่อเอง ภาพสองช็อตจะซ้อนกันตรงรอยต่อ" : "",
+                        ].filter(Boolean);
+                        return notes.length > 0 ? <div className={x.hint} role="note">{notes.map((t) => <p key={t}>⚠ {t}</p>)}</div> : null;
+                      })()}
                       <label className={x.inline}>ความยาว
                         {(() => {
                           // Typed freely (a half-typed "2" on the way to "25" is kept), clamped on blur.
@@ -1375,7 +1389,7 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
                           {active(v?.status) ? <><LoaderCircle className={f.spin} /> <strong>{v?.progress ?? 0}%</strong><small>{v?.status === "queued" ? "รอคิว" : v?.mode === "finalize" ? "ทำตัวเต็มจาก draft" : v?.mode === "continue" ? "ต่อจากเฟรมสุดท้ายของช็อตก่อน" : "สร้างจากภาพอ้างอิง"}{v?.draft ? " · draft 480p" : ""}</small></> : <><Film /><small>ยังไม่มีวิดีโอ</small></>}
                         </div>
                       )}
-                      <span className={x.stageTag}>ฉาก {sceneOf + 1} · ช็อต {shotInScene} · <PlayTime playhead={playhead} />{v?.draft && v.status === "succeeded" && <b className={x.draftTag}>DRAFT 480p</b>}</span>
+                      <span className={x.stageTag}><span className={x.stageWhere}>ฉาก {sceneOf + 1} · ช็อต {shotInScene} · <PlayTime playhead={playhead} /></span>{v?.draft && v.status === "succeeded" && <b className={x.draftTag}>DRAFT 480p</b>}</span>
                       {v?.url && (
                         <button type="button" className={x.bigPlay} data-playing={playing || undefined} tabIndex={-1} aria-hidden={playing} aria-label="เล่น" onClick={(e) => { e.stopPropagation(); togglePlay(); }}><Play size={30} fill="currentColor" aria-hidden /></button>
                       )}

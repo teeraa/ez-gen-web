@@ -12,12 +12,14 @@ interface ShellState {
   toggleOpen: () => void;
   mobileOpen: boolean;
   setMobileOpen: (open: boolean) => void;
+  /** A page that needs the width shows the icon rail, whatever the remembered choice. */
+  setCompact: (compact: boolean) => void;
   /** The trail a page named with <PageCrumbs>, and the path it belongs to. */
   crumbs: { path: string; trail: Crumb[] } | null;
   setCrumbs: (crumbs: { path: string; trail: Crumb[] } | null) => void;
 }
 
-const ShellContext = createContext<ShellState>({ open: false, toggleOpen: () => {}, mobileOpen: false, setMobileOpen: () => {}, crumbs: null, setCrumbs: () => {} });
+const ShellContext = createContext<ShellState>({ open: false, toggleOpen: () => {}, mobileOpen: false, setMobileOpen: () => {}, setCompact: () => {}, crumbs: null, setCrumbs: () => {} });
 const STORAGE_KEY = "storyflow-sidebar-open";
 
 export function useShell() {
@@ -31,6 +33,8 @@ export function useShell() {
 export function ShellFrame({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const shown = open && !compact;
   const [crumbs, setCrumbs] = useState<ShellState["crumbs"]>(null);
 
   useEffect(() => {
@@ -47,20 +51,20 @@ export function ShellFrame({ children }: { children: ReactNode }) {
   }, [mobileOpen]);
 
   const toggleOpen = useCallback(
-    () =>
-      setOpen((current) => {
-        try {
-          localStorage.setItem(STORAGE_KEY, current ? "0" : "1");
-        } catch {}
-        return !current;
-      }),
-    [],
+    () => {
+      try {
+        localStorage.setItem(STORAGE_KEY, shown ? "0" : "1");
+      } catch {}
+      setOpen(!shown);
+      setCompact(false);
+    },
+    [shown],
   );
 
   return (
-    <ShellContext.Provider value={{ open, toggleOpen, mobileOpen, setMobileOpen, crumbs, setCrumbs }}>
+    <ShellContext.Provider value={{ open: shown, toggleOpen, mobileOpen, setMobileOpen, setCompact, crumbs, setCrumbs }}>
       <Suspense fallback={null}><CloseMobileOnNavigation /></Suspense>
-      <div className={s.frame} data-open={open} data-mobile-open={mobileOpen}>
+      <div className={s.frame} data-open={shown} data-mobile-open={mobileOpen}>
         {children}
       </div>
     </ShellContext.Provider>
@@ -77,4 +81,14 @@ function CloseMobileOnNavigation() {
   const { setMobileOpen } = useShell();
   useEffect(() => setMobileOpen(false), [path, setMobileOpen]);
   return null;
+}
+
+/** Folds the sidebar to its icon rail while this page is open on a laptop-width screen; the user can still open it. */
+export function useCompactRail() {
+  const { setCompact } = useShell();
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 1600px)").matches) return;
+    setCompact(true);
+    return () => setCompact(false);
+  }, [setCompact]);
 }

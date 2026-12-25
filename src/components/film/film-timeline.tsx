@@ -177,42 +177,57 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
     return () => el.removeEventListener("wheel", wheel);
   }, []);
 
-  // Fit the whole film on first show, so every shot is visible without zooming.
+  // On first show the dialogue is readable without its lines stacking up; a film whose lines have
+  // room (or none) is shown whole.
   const fitted = useRef(false);
   useEffect(() => {
     const el = scroller.current;
     if (fitted.current || !el || total <= 0) return;
     fitted.current = true;
-    zoomRef.current.onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
-  }, [total]);
+    zoomRef.current.onZoom(readableZoom(lines, shots, total, el.clientWidth));
+  }, [total, lines, shots]);
   // The sidebar opening or closing changes the room: a film shown whole stays whole, otherwise the
   // selected shot stays in view.
-  const view = useRef({ total, sel: cur });
-  useEffect(() => { view.current = { total, sel: cur }; });
+  const view = useRef({ total, sel: cur, lines, shots });
+  useEffect(() => { view.current = { total, sel: cur, lines, shots }; });
   useEffect(() => {
     const el = scroller.current;
     if (!el) return;
     let was = el.clientWidth;
-    const fitZoom = (w: number) => clampZoom(Math.floor((w - 24) / Math.max(view.current.total + 4, 10)));
+    const readable = (w: number) => readableZoom(view.current.lines, view.current.shots, view.current.total, w);
     const watch = new ResizeObserver(() => {
       const now = el.clientWidth, { zoom: z, onZoom: set } = zoomRef.current, shot = view.current.sel;
       if (now === was || now === 0) return;
-      const whole = was > 0 && z === fitZoom(was);
+      const whole = was > 0 && z === wholeZoom(view.current.total, was);
+      const next = was > 0 && !whole && z === readable(was) ? readable(now) : z;
       was = now;
-      if (whole) { set(fitZoom(now)); el.scrollLeft = 0; return; }
+      if (whole) { set(wholeZoom(view.current.total, now)); el.scrollLeft = 0; return; }
+      if (next !== z) set(next);
       if (!shot) return;
-      const from = shot.start * z, to = (shot.start + shot.seconds) * z;
+      const from = shot.start * next, to = (shot.start + shot.seconds) * next;
       if (from < el.scrollLeft || to > el.scrollLeft + now) el.scrollLeft = Math.max(0, from - 24);
     });
     watch.observe(el);
     return () => watch.disconnect();
   }, []);
-  // The zoom that shows the whole film.
+  // Selecting a shot from outside the timeline brings it into view.
+  const curStart = cur?.start, curEnd = cur ? cur.start + cur.seconds : undefined;
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || curStart === undefined || curEnd === undefined || scrubbing.current) return;
+    const { zoom: z } = zoomRef.current;
+    if (curEnd * z <= el.scrollLeft || curStart * z >= el.scrollLeft + el.clientWidth) el.scrollLeft = Math.max(0, curStart * z - 24);
+  }, [sel, curStart, curEnd]);
+  // Shows the whole film; pressed again, goes back to the zoom where the dialogue is readable.
   const fit = () => {
     const el = scroller.current;
     if (!el || total <= 0) return;
-    onZoom(clampZoom(Math.floor((el.clientWidth - 24) / Math.max(total + 4, 10))));
-    el.scrollLeft = 0;
+    const whole = wholeZoom(total, el.clientWidth);
+    if (zoom !== whole) { onZoom(whole); el.scrollLeft = 0; return; }
+    const next = readableZoom(lines, shots, total, el.clientWidth);
+    onZoom(next);
+    const left = Math.max(0, playhead.get() * next - 48);
+    requestAnimationFrame(() => { el.scrollLeft = left; });
   };
   // Buttons zoom around the playhead so it stays where the user is looking.
   const zoomBy = (factor: number) => {
@@ -313,7 +328,7 @@ export function FilmTimeline({ shots, scenes, lines = [], onMoveLine, total, sel
         <span data-lane="ruler" className={x.tlCorner} role="toolbar" aria-label="ซูม timeline">
           <button type="button" aria-label="ซูมออก" title="ซูมออก (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom <= ZOOM_MIN} onClick={() => zoomBy(1 / 1.4)}><Minus size={13} aria-hidden /></button>
           <button type="button" aria-label="ซูมเข้า" title="ซูมเข้า (Ctrl/⌘ + ล้อเมาส์)" disabled={zoom >= ZOOM_MAX} onClick={() => zoomBy(1.4)}><Plus size={13} aria-hidden /></button>
-          <button type="button" aria-label="พอดีจอ" title="พอดีจอ · เห็นทั้งเรื่อง" onClick={fit}><Maximize2 size={12} aria-hidden /></button>
+          <button type="button" aria-label="พอดีจอ" title="เห็นทั้งเรื่อง · กดอีกครั้งเพื่อขยายให้อ่านบทพูด" onClick={fit}><Maximize2 size={12} aria-hidden /></button>
           {help}
         </span>
         {LANES.map(([id, label]) => (
@@ -493,10 +508,15 @@ const SOUND_MIN_PX = 40;
 const LINE_ROW = 26;
 const LINE_ROWS_MAX = 3;
 const LINE_LABEL_PX = 84;
+/** Seconds two lines may touch (their lengths are estimates) and still count as one after the other. */
+const LINE_TOUCH = 0.15;
+/** The widest a line's block gets to hold its words. */
+const LINE_MAX_PX = 260;
 
 /**
  * Where each dialogue line goes. A line is often shorter than its words, so its block is
- * widened to hold them, up to the next line (`room`, in px), and lines too close together share the lane in rows.
+ * widened to hold them, up to the next line (`room`, in px). Lines share one row at any zoom, their words cut
+ * short when there is no room; only lines spoken at the same time go on separate rows.
  */
 function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room: number[]; count: number } {
   const starts = lines.map((l) => (l.clipStart + l.at) * zoom);
@@ -504,8 +524,8 @@ function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room
   const room = lines.map(() => Infinity);
   const last: number[] = []; // the line that ends each row
   lines.map((_, k) => k).sort((a, b) => starts[a] - starts[b] || a - b).forEach((k) => {
-    const free = (row: number) => starts[k] - Math.max(starts[last[row]] + LINE_LABEL_PX, starts[last[row]] + lines[last[row]].seconds * zoom);
-    let row = last.findIndex((_, r) => free(r) >= 0);
+    const free = (row: number) => starts[k] - (starts[last[row]] + lines[last[row]].seconds * zoom);
+    let row = last.findIndex((_, r) => free(r) >= -LINE_TOUCH * zoom);
     if (row < 0 && last.length < LINE_ROWS_MAX) row = last.length;
     // Every row is taken: use the one that leaves the earlier line the most room.
     if (row < 0) row = last.reduce((best, _, r) => (free(r) > free(best) ? r : best), 0);
@@ -514,6 +534,38 @@ function stackLines(lines: TimelineLine[], zoom: number): { rows: number[]; room
     last[row] = k;
   });
   return { rows, room, count: Math.max(1, last.length) };
+}
+
+/** The zoom that shows the whole film in `room` pixels. */
+const wholeZoom = (total: number, room: number) => clampZoom(Math.floor((room - 24) / Math.max(total + 4, 10)));
+
+/** Reading a line's words is worth this much zoom; past it the film gets too long to overview. */
+const READ_ZOOM_MAX = 40;
+
+let measure: CanvasRenderingContext2D | null = null;
+/** Pixels a line's label takes (the voice lane's font), as wide as its block can get. */
+function labelWidth(l: TimelineLine): number {
+  measure ??= document.createElement("canvas").getContext("2d");
+  if (!measure) return LINE_LABEL_PX;
+  measure.font = `600 10.5px ${getComputedStyle(document.body).fontFamily}`;
+  return Math.min(LINE_MAX_PX, measure.measureText(`${l.speaker} ${l.text}`).width + 24);
+}
+
+/**
+ * The default zoom: the lines stay on one row (unless they are spoken at the same time) and their
+ * words mostly fit, but never smaller than the whole film in view.
+ */
+function readableZoom(lines: TimelineLine[], shots: TimelineShot[], total: number, room: number): number {
+  const sorted = lines.map((l) => ({ l, start: l.clipStart + l.at })).sort((a, b) => a.start - b.start);
+  let need = 0;
+  sorted.forEach(({ l, start }, k) => {
+    const next = sorted[k + 1]?.start ?? Infinity;
+    const shot = shots[l.shot];
+    if (next - start >= l.seconds - LINE_TOUCH && Number.isFinite(next)) need = Math.max(need, Math.ceil(LINE_LABEL_PX / (next - start)));
+    const space = Math.min(next, shot ? shot.start + shot.seconds : Infinity) - start;
+    if (space > 0.2) need = Math.max(need, Math.min(READ_ZOOM_MAX, Math.ceil(labelWidth(l) / space)));
+  });
+  return Math.max(wholeZoom(total, room), clampZoom(need));
 }
 
 /** The row of each sound: the first one where it does not touch an earlier sound. */
@@ -706,8 +758,8 @@ function VoiceBlock({ line, row, room, zoom, selected, movable, onDragging, onSe
     const next = clamp(line.at + (e.key === "ArrowLeft" ? -step : step));
     if (next !== line.at) onMove(next);
   };
-  const spoken = Math.max(6, line.seconds * zoom);
-  const box = { left: (line.clipStart + at) * zoom, width: "max-content", minWidth: spoken, maxWidth: Math.max(spoken, Math.min(room, 260)), top: 3 + row * LINE_ROW, zIndex: selected ? 2 : 1 };
+  const spoken = Math.max(6, Math.min(line.seconds * zoom, room > 0 ? Math.max(room, (line.seconds - LINE_TOUCH) * zoom - 3) : Infinity));
+  const box = { left: (line.clipStart + at) * zoom, width: "max-content", minWidth: spoken, maxWidth: Math.max(spoken, Math.min(room, LINE_MAX_PX)), top: 3 + row * LINE_ROW, zIndex: selected ? 2 : 1 };
   const narrow = box.maxWidth < 30 || undefined;
   // The darker part is how long the line is spoken; the rest only makes room for its words.
   const words = <><i className={x.tlVoiceSpan} style={{ width: spoken }} aria-hidden /><span className={x.tlVoiceText}><b>{line.speaker}</b> {line.text}</span></>;

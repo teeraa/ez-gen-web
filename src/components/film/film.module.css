@@ -30,8 +30,8 @@
   background: var(--f-bg);
   color: var(--f-text);
 }
-/* Laptop widths (≈1440px): the assistant narrows so the result keeps a usable video + timeline. */
-@media (min-width: 981px) and (max-width: 1500px) {
+/* Laptop widths (a 14" MacBook is 1512px): the assistant narrows so the result keeps a usable video + timeline. */
+@media (min-width: 981px) and (max-width: 1600px) {
   .root {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 330px);
     --insp-w: 320px;
@@ -1496,4 +1496,51 @@
 }
 .storyTheme b {
   margin-right: 4px;
+}
+
+/* ---------- Laptop and tablet fit ---------- */
+.stageText strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 1600px) {
+  .stages { padding: 5px 8px; }
+  .stage { padding: 6px 8px; gap: 8px; }
+}
+/* On a laptop each step is one line: the clip below needs the height more. */
+@media (min-width: 1101px) and (max-height: 1000px) {
+  .stages { padding: 3px 8px; }
+  .stepLead { padding-block: 2px; }
+  .stage { padding-block: 5px; }
+  .stageIcon { width: 26px; height: 26px; }
+  .stageText,
+  .leadTitle {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .stageText strong { flex: none; }
+  .stageText small,
+  .leadTitle span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .leadTitle strong { flex: 0 1 auto; min-width: 40px; }
+}
+/* Details stack under the clip here, so the title cell has no divider to line up with. */
+@media (max-width: 1100px) {
+  .stepLead { flex-basis: 200px; }
+  .stage { min-width: 116px; }
+}
+/* A tablet held upright: studio and assistant share the screen, so the chat box stays in view. */
+@media (min-width: 700px) and (max-width: 980px) and (min-height: 1000px) {
+  .root {
+    grid-template-rows: minmax(0, 1fr) clamp(300px, 34%, 400px);
+    height: calc(100dvh - var(--topbar-h, 64px));
+  }
+  .result { min-height: 0; }
+  .chat { height: auto; }
 }

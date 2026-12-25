@@ -34,6 +34,9 @@ export const LINE_EMOTIONS = ["ปกติ", "ตื่นเต้น", "อ�
 export interface FilmShotVideo extends FilmFailure {
   status: "queued" | "processing" | "succeeded" | "failed"; progress: number; url: string | null; expiresAt: string | null;
   stale: boolean; modelId: string; seconds: number; mode: "reference" | "continue" | "finalize" | "edit"; pointsCharged: number; pointsRefunded: number;
+  /** On a continued shot: "frame" started exactly on the previous clip's last frame; "loose" used it
+   *  only as a reference image (shots with voice audio); "reference" had no continuity (frame refused). */
+  start?: "frame" | "loose" | "reference";
   /** "native": the video model spoke the lines; "dub": generated lines mixed over the clip. */
   speech?: "native" | "dub" | "";
   /** A 480p preview; canFinalize means it can still be refined into the full clip. */

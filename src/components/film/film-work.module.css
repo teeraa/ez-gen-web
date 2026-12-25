@@ -3372,7 +3372,7 @@
 }
 @media (min-width: 1101px) {
   /* On a short screen the picture gives way before the buttons are cut off. */
-  .studio[data-details] .studioMain > .screen { min-height: 110px; }
+  .studio[data-details] .studioMain > .screen { min-height: 140px; }
   .studio[data-details] .makeBar { flex: none; }
 }
 
@@ -3432,3 +3432,70 @@
 .tlVoice[data-narrow] { padding: 0 2px; }
 .tlVoice[data-narrow]::before { display: none; }
 .tlShotText { max-width: calc(100% - 10px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- Laptop and tablet fit ----------
+   The clip gives way first, then the studio scrolls: the timeline never covers the shot bar. */
+.studio {
+  grid-template-rows: auto minmax(min-content, 1fr) auto;
+  overflow: hidden auto;
+}
+.studio .studioMain > .screen { min-height: 140px; }
+.makeBar { flex: none; }
+.stageTag,
+.draftTag { white-space: nowrap; }
+/* An upright clip this small has no room for its position; the shot bar below says it too. */
+@container (max-height: 420px) {
+  .player[data-ratio="9:16"] .stageWhere { display: none; }
+  .player[data-ratio="9:16"] .stageTag { top: 6px; left: 6px; padding: 0; background: none; }
+  .player[data-ratio="9:16"] .draftTag { margin-left: 0; }
+}
+@container (max-height: 160px) {
+  .player[data-ratio="9:16"] .draftTag { padding: 1px 4px; font-size: 9px; }
+}
+.headStats {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.headStats span {
+  flex: none;
+  white-space: nowrap;
+}
+.headStats span[data-warn="true"] { order: -1; }
+@media (min-width: 1101px) {
+  .studio[data-details] { grid-template-rows: auto minmax(min-content, 1fr) auto; }
+  /* Its long fields scroll inside it instead of stretching the rows it spans. */
+  .studio .sidebar { contain: size; }
+}
+@media (max-width: 1600px) {
+  .studio[data-details] .detailBtns button span { display: none; }
+  .studio[data-details] .detailBtns button { padding: 0 8px; }
+  .studio[data-details] .makeRow { column-gap: 8px; }
+  .studio[data-details] .detailBtns { margin-left: 0; }
+  .studio[data-details] .shotBox :is(.primaryBtn, .ghostBtn) { padding: 0 10px; }
+}
+@media (max-width: 1100px) {
+  .studio[data-details] { grid-template-rows: auto max-content max-content max-content; }
+  .studio[data-details] .studioMain > .screen {
+    flex: none;
+    height: 36vh;
+  }
+}
+/* On a laptop the clip gets the height: the header is one line and the timeline lanes are lower. */
+@media (min-width: 1101px) and (max-height: 1000px) {
+  .studioHead { padding-block: 5px; }
+  .studioHead > div {
+    flex-direction: row;
+    align-items: center;
+    gap: 12px;
+  }
+  .studioHead strong { flex: 0 1 auto; }
+  .headStats {
+    flex: 0 100 auto;
+    margin-top: 0;
+  }
+  .studioMain > .makeBar { padding-block: 5px; }
+}
+@media (max-height: 1000px) {
+  .tl { --tl-rows: 22px 26px 54px var(--tl-voice, 30px) var(--tl-sounds, 32px) 28px; }
+  .tlAddScene:not([data-lane="scene"]) { top: 9px; }
+}
