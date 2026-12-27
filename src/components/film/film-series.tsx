@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ChevronRight, Film, MessageSquare, Plus, Settings2, X } from "lucide-react";
+import { ArrowLeft, ChevronRight, Clapperboard, Film, MessageSquare, Plus, Settings2, X } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import d from "@/components/director/director.module.css";
 import { formatDate } from "@/components/director/director-data";
@@ -16,6 +16,7 @@ import { directorApi, DirectorError, errorMessage, statusLabel, type Capabilitie
 import { definiteRejection, finishSubmission, pendingSubmission, prepareSubmission, type Submission } from "@/lib/director-submission";
 import { PageCrumbs } from "@/components/shell/page-crumbs";
 import { filmEpisodeScope } from "./film-hub";
+import { FilmSeriesExportDialog } from "./film-series-export";
 import f from "./film-hub.module.css";
 
 const TITLE_MAX = 120;
@@ -60,6 +61,7 @@ export function FilmSeries({ id }: { id: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<Submission | null>(null);
   const [settings, setSettings] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [renaming, setRenaming] = useState<ProjectSummary | null>(null);
   const locked = useRef(false);
   const mediaRefresh = useRef(new Set<string>());
@@ -170,6 +172,7 @@ export function FilmSeries({ id }: { id: string }) {
           </div>
           <div className={w.toolbar}>
             <button type="button" className={w.secondary} onClick={() => setSettings(true)}><Settings2 aria-hidden />ตั้งค่าเรื่อง</button>
+            {series.episodes.length > 0 && <button type="button" className={w.secondary} onClick={() => setExporting(true)}><Clapperboard aria-hidden />รวมทุกตอน</button>}
             <button type="button" className={w.primary} disabled={full} onClick={openCreate}><Plus aria-hidden />เพิ่มตอนที่ {nextNumber}</button>
           </div>
         </div>
@@ -255,6 +258,7 @@ export function FilmSeries({ id }: { id: string }) {
           </form>
         </CreateModal>
       )}
+      {exporting && <FilmSeriesExportDialog seriesId={id} name={series.name} aspectRatio={series.aspectRatio} onClose={() => setExporting(false)} />}
       {settings && (
         <SettingsDialog
           series={series}

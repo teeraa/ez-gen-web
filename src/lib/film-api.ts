@@ -223,6 +223,12 @@ export interface FilmExport {
   srtUrl?: string | null; vttUrl?: string | null;
 }
 
+/** The whole series as one video, and what each episode would bring to it (`ready` 0 = left out). */
+export interface FilmSeriesExport {
+  available: boolean; export: FilmExport | null; exportEpisodes: number;
+  episodes: { projectId: string; episodeNumber: number | null; episodeTitle: string | null; shots: number; ready: number; drafts: number }[];
+}
+
 export interface FilmStory { title: string; logline: string; synopsis: string; theme: string; /** Story engine; empty on older plans. */ want?: string; obstacle?: string; stakes?: string; turn?: string; ending?: string }
 export interface FilmMessage { role: "user" | "assistant"; text: string; shotId: string; target: string; at: string; /** A story outline of an empty episode, to approve before shots. */ outline?: boolean; outlineCard?: FilmOutlineCard }
 /** A story outline: who, where, how it looks, and the scenes in order. */
@@ -351,6 +357,9 @@ function normalize(e: FilmEpisode): FilmEpisode {
 const id = encodeURIComponent;
 
 export const filmApi = {
+  seriesExport: (seriesId: string, signal?: AbortSignal) => request<FilmSeriesExport>(`film/series/${id(seriesId)}/export`, { signal }),
+  requestSeriesExport: (seriesId: string, subtitles: boolean, idempotencyKey: string) =>
+    request<FilmSeriesExport>(`film/series/${id(seriesId)}/export`, json("POST", { idempotencyKey, ...(subtitles ? { subtitles } : {}) })),
   episode: async (projectId: string, signal?: AbortSignal) => normalize(await request<FilmEpisode>(`film/episodes/${id(projectId)}`, { signal })),
   saveShots: async (projectId: string, revision: number, shots: ShotDraft[]) => normalize(await request<FilmEpisode>(`film/episodes/${id(projectId)}/shots`, json("PUT", { revision, shots }))),
   /** kind "draft" renders a 480p preview, "finalize" refines the shot's draft into the full clip. */
