@@ -45,6 +45,18 @@ export interface OverviewPoints { range: OverviewPointsRange; total: number; buc
 export interface OverviewFailedItem { id: string; menu: "image" | "video" | "film"; title: string; reason: string; href: string; createdAt: string }
 export interface OverviewFailed { items: OverviewFailedItem[] }
 
+/** One background job in the navbar's list; finishedAt is null while it is queued or running. */
+export interface OverviewJob {
+  id: string; menu: "film" | "image" | "video" | "editor"; kind: string; title: string; detail: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  /** 0-99 while running; 0 when not known. */
+  progress: number;
+  /** Running longer than this kind of work usually takes. */
+  slow: boolean;
+  reason: string; href: string; startedAt: string; finishedAt: string | null;
+}
+export interface OverviewJobs { items: OverviewJob[]; active: number; /** The server's clock. */ now: string }
+
 export class OverviewApiError extends Error {
   constructor(message: string, readonly status: number, readonly code: string) { super(message); }
 }
@@ -70,6 +82,7 @@ export const overviewApi = {
   dashboard: (signal?: AbortSignal) => call<Overview>("overview", signal),
   points: (range: OverviewPointsRange, signal?: AbortSignal) => call<OverviewPoints>(`overview/points?range=${range}`, signal),
   failed: (signal?: AbortSignal) => call<OverviewFailed>("overview/failed", signal),
+  jobs: (signal?: AbortSignal) => call<OverviewJobs>("overview/jobs", signal),
   library: (q: { kind: OverviewLibraryKind; q?: string; page?: number; limit?: number }, signal?: AbortSignal) => {
     const p = new URLSearchParams({ kind: q.kind, page: String(q.page ?? 1), limit: String(q.limit ?? 20) });
     if (q.q?.trim()) p.set("q", q.q.trim());

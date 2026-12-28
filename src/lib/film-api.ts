@@ -1,6 +1,7 @@
 // Client for the ภาพยนตร์ API (/api/v1/film). Mirrors the backend film DTOs.
 
 import { parseEnvelope } from "./api-envelope.ts";
+import { notifyJobsChanged } from "./jobs-events.ts";
 import type { CharacterVoice, CharacterVoiceInput } from "./voice-api.ts";
 /** "cut" opens a new scene; "angle" is a new camera angle in the same scene (its own clip from the
  * references); "continue" starts on the previous clip's last frame. */
@@ -332,6 +333,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (error instanceof Error && error.name === "AbortError") throw error;
     throw new FilmError("เชื่อมต่อไม่สำเร็จ กรุณาลองใหม่", 0, "NETWORK_ERROR");
   }
+  // Any change may have started or replaced a job: the navbar's list looks again.
+  if (response.ok && init.method && init.method !== "GET") notifyJobsChanged();
   if (response.status === 204) return undefined as T;
   let body: ReturnType<typeof parseEnvelope>;
   try { body = parseEnvelope(await response.json()); } catch { throw new FilmError("ได้รับข้อมูลไม่สมบูรณ์ กรุณาลองใหม่", response.status, "INVALID_RESPONSE"); }

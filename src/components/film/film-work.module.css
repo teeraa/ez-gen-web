@@ -2290,7 +2290,7 @@
   background: var(--f-card);
 }
 .studioMain > :not(.screen, .makeBar) {
-  margin: 10px 16px 0;
+  margin: 10px 16px;
 }
 .shotWho small[data-tone="error"] { color: light-dark(#b42318, #ff8a7a); }
 

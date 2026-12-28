@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, LogOut, Menu, Plus, Settings } from "lucide-react";
@@ -10,9 +10,11 @@ import type { PointsBalance } from "@/lib/points";
 import { POINTS_CHANGED_EVENT, fetchPointsBalance } from "@/lib/points-client";
 import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
 import { initials } from "./app-sidebar";
+import { JobsMenu } from "./jobs-menu";
 import { DASHBOARD_HREF, currentPage, currentSection } from "./nav-items";
 import { useShell, type Crumb } from "./shell-frame";
 import { ThemeToggle } from "./theme-toggle";
+import { usePopover } from "./use-popover";
 import s from "./shell.module.css";
 
 const formatPoints = (value: number) => value.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -42,26 +44,6 @@ function useLiveBalance(initial: PointsBalance): PointsBalance {
     };
   }, []);
   return balance;
-}
-
-/** Open state of a popover that closes on an outside click or Escape. */
-function usePopover() {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (event: MouseEvent) => {
-      if (!box.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("mousedown", onDown);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
-  return { open, setOpen, box };
 }
 
 function PointsMenu({ balance: initial }: { balance: PointsBalance }) {
@@ -172,6 +154,7 @@ export function AppTopbar({ user, balance, extra }: { user: SessionUser; balance
       <Breadcrumb path={path} />
       <div className={s.actions}>
         {extra}
+        <JobsMenu />
         <ThemeToggle />
         <PointsMenu balance={balance} />
         <ProfileMenu user={user} />
