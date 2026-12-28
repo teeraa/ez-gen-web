@@ -105,6 +105,8 @@ export interface Clip {
   videoUrl?: string; thumbnailUrl?: string; errorMessage?: string;
   style: PromoStyle; styleLabel: string; scene: string; voiceover: string;
   aspectRatio: PromoRatio; durationSeconds: number; imageCount: number;
+  /** Product photos it was made from, in order; missing on clips made before they were recorded. */
+  imageIds?: string[];
   actor: PromoActor; actorDescription: string; speaker: PromoSpeaker | ""; voice: CharacterVoice | null;
 }
 export const clipActive = (c: Clip) => c.status === "queued" || c.status === "submitted" || c.status === "processing";

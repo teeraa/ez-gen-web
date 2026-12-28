@@ -1,14 +1,14 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, ChevronDown, Loader2, Mic, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, Loader2, Mic, RefreshCw, ShieldCheck, Sparkles, Wand2 } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import m from "./marketplace.module.css";
 import { ImagePicker } from "./marketplace-ui";
 import { CharacterVoicePicker } from "@/components/voice/character-voice-picker";
-import { NO_VOICE, type CharacterVoiceInput } from "@/lib/voice-api";
+import { voiceInputOf, type CharacterVoiceInput } from "@/lib/voice-api";
 import {
   MarketplaceApiError, failText, marketplaceApi,
-  type Content, type Product, type ProductImage, type PromoActor, type PromoCheck, type PromoOptions, type PromoRatio, type PromoSpeaker, type PromoStyle, type RuleHit,
+  type Clip, type Content, type Product, type ProductImage, type PromoActor, type PromoCheck, type PromoOptions, type PromoRatio, type PromoSpeaker, type PromoStyle, type RuleHit,
 } from "@/lib/marketplace-api";
 
 const SCENE_MAX = 2000;
@@ -31,27 +31,32 @@ const spokenLength = (text: string) => text.replace(/[\s.,!?…"“”'‘’()\
 /**
  * Promo clip from product photos, one step at a time: photos → clip direction (style, who uses
  * the product, length) → script and voice (who speaks and in whose voice, checked against Thai
- * ad rules as you type) → review and create.
+ * ad rules as you type) → review and create. With `from`, it makes another take of that clip: every
+ * setting is copied from it and the form opens at the review step.
  */
-export function PromoClipForm({ product, options, initialScene, onCreated, notify }: {
-  product: Product; options: PromoOptions; initialScene?: string;
+export function PromoClipForm({ product, options, initialScene, from, onCreated, notify }: {
+  product: Product; options: PromoOptions; initialScene?: string; from?: Clip;
   onCreated: (content: Content) => void; onClose: () => void; notify: (text: string) => void;
 }) {
   const max = options.maxImages;
-  const [step, setStep] = useState<Step>(1);
+  // Photos of the earlier clip that are still on the product; clips made before ids were kept have
+  // none, and use all the product's photos. Photos attached to that clip only are not carried over.
+  const kept = from?.imageIds?.filter((imageId) => product.images.some((img) => img.id === imageId)) ?? [];
+  const lostImages = from?.imageIds ? from.imageCount - kept.length : 0;
+  const [step, setStep] = useState<Step>(from && product.images.length > 0 ? 4 : 1);
   // The page toast sits behind the drawer, so failures are also shown where the person is looking.
   const [failure, setFailure] = useState<{ text: string; step?: Step } | null>(null);
-  const [picked, setPicked] = useState<string[]>(() => product.images.slice(0, max).map((img) => img.id));
+  const [picked, setPicked] = useState<string[]>(() => kept.length ? kept : product.images.slice(0, max).map((img) => img.id));
   const [extra, setExtra] = useState<ProductImage[]>([]);
-  const [style, setStyle] = useState<PromoStyle>(options.styles[0]?.key ?? "showcase");
-  const [actor, setActor] = useState<PromoActor>("human");
-  const [actorDescription, setActorDescription] = useState("");
-  const [seconds, setSeconds] = useState(15);
-  const [ratio, setRatio] = useState<PromoRatio>("9:16");
-  const [scene, setScene] = useState(initialScene ?? "");
-  const [speaker, setSpeaker] = useState<Speaker>(options.voiceAvailable ? "narrator" : "none");
-  const [voice, setVoice] = useState<CharacterVoiceInput>(NO_VOICE);
-  const [voiceover, setVoiceover] = useState("");
+  const [style, setStyle] = useState<PromoStyle>(from?.style ?? options.styles[0]?.key ?? "showcase");
+  const [actor, setActor] = useState<PromoActor>(from ? from.actor : "human");
+  const [actorDescription, setActorDescription] = useState(from?.actorDescription ?? "");
+  const [seconds, setSeconds] = useState(from?.durationSeconds ?? 15);
+  const [ratio, setRatio] = useState<PromoRatio>(from?.aspectRatio ?? "9:16");
+  const [scene, setScene] = useState(from?.scene ?? initialScene ?? "");
+  const [speaker, setSpeaker] = useState<Speaker>(!options.voiceAvailable || (from && !from.voiceover) ? "none" : from?.speaker || "narrator");
+  const [voice, setVoice] = useState<CharacterVoiceInput>(() => voiceInputOf(from?.voice));
+  const [voiceover, setVoiceover] = useState(from?.voiceover ?? "");
   const [draft, setDraft] = useState(true);
   const [writing, setWriting] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -246,10 +251,20 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
       </FlowStep>
 
       <FlowStep n={4} title="ตรวจและสร้าง" summary="" step={step} done={false} onOpen={(n) => step3Done && step1Done && setStep(n)}>
+        {from && (
+          <>
+            <p className={m.notice}>ใช้ค่าเดิมจากคลิปก่อนทั้งหมด กดสร้างได้เลย หรือเปิดขั้นด้านบนเพื่อแก้ คลิปเดิมยังอยู่จนกว่าคุณจะลบ</p>
+            {lostImages > 0 && <p className={m.notice}>รูป {lostImages} รูปที่คลิปเดิมใช้ไม่อยู่ในรูปสินค้าแล้ว ถ้าต้องการใช้ให้แนบใหม่ในขั้นรูปสินค้า</p>}
+            <button type="button" className={`${w.secondary} ${w.block}`} onClick={() => void write()} disabled={writing || busy}>
+              {writing ? <Loader2 className={m.spin} aria-hidden /> : <Sparkles aria-hidden />}{writing ? "AI กำลังเขียนบท…" : options.scriptAvailable ? "ให้ AI เขียนบทใหม่ก่อน" : "ใส่บทตั้งต้นใหม่"}
+            </button>
+          </>
+        )}
         <dl className={m.review}>
           <div><dt>รูปสินค้า</dt><dd>{total} รูป</dd></div>
           <div><dt>แนวคลิป</dt><dd>{summaries[2]}</dd></div>
           <div><dt>ใครพูด</dt><dd>{SPEAKER_LABEL[speaker]}{speaks && words ? ` · ${spokenLength(words)} ตัวอักษร ≈ ${coverage.sec.toFixed(0)} วิ` : ""}</dd></div>
+          {from && words && <div><dt>บทพูด</dt><dd>{words}</dd></div>}
           <div><dt>ตรวจคำโฆษณา</dt><dd>{blocked ? "มีคำต้องแก้" : warnCount ? `ผ่าน · มีคำเตือน ${warnCount} จุด` : "ผ่าน"}</dd></div>
         </dl>
         <label className={m.check}>
@@ -262,8 +277,8 @@ export function PromoClipForm({ product, options, initialScene, onCreated, notif
           <span className={m.costTotal}>รวม</span><b className={m.costTotal}>{videoPoints + voicePoints} พอยต์</b>
         </div>
         <p className={m.notice}>คลิปสร้างด้วย AI ตรวจว่าสินค้าตรงกับของจริงก่อนโพสต์ และตอนโพสต์ให้เปิดป้าย “AI-generated” กับ “Commercial content” ใน TikTok และ “AI-generated” ใน Shopee Video</p>
-        <button type="button" className={`${w.primary} ${w.block}`} disabled={!canSubmit} onClick={() => void submit()}>
-          {busy ? <Loader2 className={m.spin} aria-hidden /> : <Wand2 aria-hidden />}{busy && voicePoints ? "กำลังสร้างเสียงพากย์…" : `สร้างคลิปโปรโมท · ${videoPoints + voicePoints} พอยต์`}
+        <button type="button" className={`${w.primary} ${w.block}`} disabled={!canSubmit || writing} onClick={() => void submit()}>
+          {busy ? <Loader2 className={m.spin} aria-hidden /> : from ? <RefreshCw aria-hidden /> : <Wand2 aria-hidden />}{busy && voicePoints ? "กำลังสร้างเสียงพากย์…" : `${from ? "เจนใหม่" : "สร้างคลิปโปรโมท"} · ${videoPoints + voicePoints} พอยต์`}
         </button>
         {failure && <FailureNote failure={failure} onFix={(n) => { setStep(n); }} />}
       </FlowStep>

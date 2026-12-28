@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { AlertTriangle, Copy, Download, ExternalLink, Film, Loader2, Plus, Send, Trash2, Wand2, X } from "lucide-react";
+import { AlertTriangle, Copy, Download, ExternalLink, Film, Loader2, Plus, RefreshCw, Send, Trash2, Wand2, X } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import s from "./mp.module.css";
 import { directorApi } from "@/lib/director-api";
@@ -70,7 +70,7 @@ export function ProductContents({ product, contents, setContents, draft, clearDr
   onShare: (contentId: string) => void; notify: (text: string) => void;
 }) {
   const [options, setOptions] = useState<PromoOptions | null>(null);
-  const [promo, setPromo] = useState<{ scene?: string } | null>(draft && draft.kind === "promo_video" ? { scene: draft.brief } : null);
+  const [promo, setPromo] = useState<{ scene?: string; from?: Content } | null>(draft && draft.kind === "promo_video" ? { scene: draft.brief } : null);
   const [brief, setBrief] = useState<(ContentDraft & { refId: string }) | null>(draft && draft.kind === "short_film" ? { ...draft, refId: "" } : null);
   const [finalizing, setFinalizing] = useState("");
   const finalizeKeys = useRef(new Map<string, string>());
@@ -96,6 +96,7 @@ export function ProductContents({ product, contents, setContents, draft, clearDr
 
   const closeAll = () => { setPromo(null); setBrief(null); clearDraft(); };
   const openPromo = () => { setBrief(null); clearDraft(); setPromo({}); };
+  const openAgain = (from: Content) => { setBrief(null); clearDraft(); setPromo({ from }); };
   const openBrief = (kind: ContentKind) => { setPromo(null); setBrief({ kind, title: `${CONTENT_KIND_LABEL[kind]} ${product.name}`.slice(0, 120), brief: briefFor(product, kind), refId: "" }); };
 
   const finalize = async (content: Content) => {
@@ -152,7 +153,7 @@ export function ProductContents({ product, contents, setContents, draft, clearDr
           <div className={s.reel}>
             {clips.map((c) => c.clip && (
               <ClipTile key={c.id} content={c} clip={c.clip} options={options} finalizing={finalizing === c.id}
-                onFinalize={() => void finalize(c)} onShare={() => onShare(c.id)} onRemove={() => void remove(c)} />
+                onFinalize={() => void finalize(c)} onAgain={() => openAgain(c)} onShare={() => onShare(c.id)} onRemove={() => void remove(c)} />
             ))}
           </div>
         )}
@@ -166,8 +167,8 @@ export function ProductContents({ product, contents, setContents, draft, clearDr
       )}
 
       {promo && options && (
-        <Drawer title="สร้างคลิปโปรโมท" subtitle={product.name} onClose={closeAll}>
-          <PromoClipForm key={promo.scene ?? ""} product={product} options={options} initialScene={promo.scene} notify={notify} onClose={closeAll}
+        <Drawer title={promo.from ? "เจนคลิปใหม่" : "สร้างคลิปโปรโมท"} subtitle={product.name} onClose={closeAll}>
+          <PromoClipForm key={promo.from?.id ?? promo.scene ?? ""} product={product} options={options} initialScene={promo.scene} from={promo.from?.clip} notify={notify} onClose={closeAll}
             onCreated={(created) => { setContents((items) => [created, ...items]); closeAll(); notify("เริ่มสร้างคลิปแล้ว ใช้เวลาประมาณ 1-3 นาที"); }} />
         </Drawer>
       )}
@@ -184,9 +185,9 @@ const CLIP_STATUS: Record<Clip["status"], string> = {
   queued: "รอคิว", submitted: "กำลังสร้าง", processing: "กำลังสร้าง", succeeded: "พร้อมโพสต์", failed: "สร้างไม่สำเร็จ", cancelled: "ยกเลิกแล้ว", unknown: "ไม่ทราบสถานะ",
 };
 
-function ClipTile({ content, clip, options, finalizing, onFinalize, onShare, onRemove }: {
+function ClipTile({ content, clip, options, finalizing, onFinalize, onAgain, onShare, onRemove }: {
   content: Content; clip: Clip; options: PromoOptions | null; finalizing: boolean;
-  onFinalize: () => void; onShare: () => void; onRemove: () => void;
+  onFinalize: () => void; onAgain: () => void; onShare: () => void; onRemove: () => void;
 }) {
   const active = clipActive(clip);
   const done = clip.status === "succeeded" && !!clip.videoUrl;
@@ -227,6 +228,7 @@ function ClipTile({ content, clip, options, finalizing, onFinalize, onShare, onR
         )}
         {done && <a className={`${s.btnDark} ${s.sm}`} href={clip.videoUrl} target="_blank" rel="noopener noreferrer" download><Download aria-hidden /><span className={s.btnText}>ดาวน์โหลด</span></a>}
         {done && <button type="button" className={`${s.btnDark} ${s.sm}`} onClick={onShare}><Send aria-hidden /><span className={s.btnText}>โพสต์</span></button>}
+        {!active && options?.available && <button type="button" className={`${s.btnDark} ${s.sm} ${s.wide}`} onClick={onAgain}><RefreshCw aria-hidden /><span className={s.btnText}>เจนใหม่</span></button>}
       </div>
     </article>
   );
