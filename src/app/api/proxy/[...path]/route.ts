@@ -31,12 +31,15 @@ async function proxy(req: NextRequest, params: Params): Promise<NextResponse> {
   headers["Authorization"] = `Bearer ${token}`
   const ifNoneMatch = req.headers.get("if-none-match")
   if (ifNoneMatch) headers["If-None-Match"] = ifNoneMatch
+  const lastEventId = req.headers.get("last-event-id")
+  if (lastEventId) headers["Last-Event-ID"] = lastEventId
 
   const contentType = req.headers.get("content-type") ?? ""
   const isMultipart = contentType.includes("multipart/form-data")
 
   const isEditorUpload = req.method === "POST" && /^video-editor\/projects\/[^/]+\/assets$/.test(path)
   const isChatStream = req.method === "POST" && /^video-editor\/projects\/[^/]+\/ai-chat\/messages$/.test(path)
+  const isFilmEvents = req.method === "GET" && /^film\/episodes\/[^/]+\/events$/.test(path)
   // Chunked uploads: raw bytes (never decoded as text), one 5 MiB chunk per request.
   const isUploadChunk = req.method === "PUT" && (/^video-editor\/projects\/[^/]+\/uploads\/[^/]+\/chunks\/\d+$/.test(path) || /^film\/episodes\/[^/]+\/music\/chunks\/\d+$/.test(path))
   let body: BodyInit | undefined
@@ -86,10 +89,10 @@ async function proxy(req: NextRequest, params: Params): Promise<NextResponse> {
       body,
       cache: "no-store",
       ...(isEditorUpload ? { signal: AbortSignal.timeout(145000) } : {}),
-      ...(isChatStream ? { signal: req.signal } : {}),
+      ...(isChatStream || isFilmEvents ? { signal: req.signal } : {}),
     })
-    // AI chat replies stream as server-sent events; pass them through unbuffered.
-    if (isChatStream && upstream.ok && (upstream.headers.get("content-type") ?? "").includes("text/event-stream") && upstream.body) {
+    // AI chat replies and film changes are server-sent events; pass them through unbuffered.
+    if ((isChatStream || isFilmEvents) && upstream.ok && (upstream.headers.get("content-type") ?? "").includes("text/event-stream") && upstream.body) {
       return new NextResponse(upstream.body, { status: upstream.status, headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no" } })
     }
     const responseHeaders = new Headers()

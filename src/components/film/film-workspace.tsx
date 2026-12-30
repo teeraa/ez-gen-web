@@ -38,6 +38,7 @@ import {
   FILM_BLEND_DEFAULT_SECONDS, FILM_BLEND_MAX_SECONDS, FILM_BLEND_MIN_SECONDS, filmBlendLabel, FILM_SOUNDS_MAX, shotBlends, shotStarts,
   type ElementKind, type FilmElement, type FilmEpisode, type FilmPending, type PlanScope, type ShotDraft, type SpeechMode, type VideoKind,
 } from "@/lib/film-api";
+import { watchFilmEpisode } from "@/lib/film-events";
 import { DIRECTIONS_LANG_KEY, directionLimits, directionTexts, mapDirections, needsEnglish, type DirectionsLang } from "@/lib/film-thai";
 import f from "./film.module.css";
 import x from "./film-work.module.css";
@@ -69,6 +70,8 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const [ep, setEp] = useState<FilmEpisode | null>(null);
   const [loadError, setLoadError] = useState<unknown>(null);
   const [reload, setReload] = useState(0);
+  // The change stream is delivering.
+  const [live, setLive] = useState(false);
   const [tab, setTab] = useState<FilmStep>("elements");
   const [drafts, setDrafts] = useState<ShotDraft[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -170,8 +173,14 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   const tabChosen = useRef(false);
   const threadRef = useRef<HTMLDivElement>(null);
 
+  // The request in flight, and whether the server reported a change meanwhile: loads queue up
+  // instead of cutting each other off, or steady changes could keep any of them from finishing.
+  const loading = useRef<AbortController | null>(null);
+  const changed = useRef(false);
   useEffect(() => {
     const controller = new AbortController();
+    loading.current = controller;
+    changed.current = false;
     void filmApi.episode(episodeId, controller.signal)
       .then((value) => {
         setEp(value);
@@ -181,11 +190,17 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
           setTab(value.shots.length > 0 ? "studio" : value.elements.length > 0 ? "elements" : "story");
         }
       })
-      .catch((cause) => { if (!controller.signal.aborted) setLoadError(cause); });
+      .catch((cause) => { if (!controller.signal.aborted) setLoadError(cause); })
+      .finally(() => {
+        if (loading.current !== controller) return;
+        loading.current = null;
+        if (changed.current) setReload((n) => n + 1);
+      });
     return () => controller.abort();
   }, [episodeId, reload]);
 
-  // Poll while an image or a video is being made.
+  // While something is being made the server says when it changed; polling is the backup, slow
+  // while that stream works and as before when it does not.
   const planning = !!ep?.plan && active(ep.plan.status);
   const working = !!ep && (planning || ep.elements.some((e) => active(e.imageStatus)) || ep.shots.some((s) => active(s.video?.status) || s.video?.voice === "updating") || active(ep.export?.status));
   const messageCount = ep?.messages.length ?? 0;
@@ -194,9 +209,16 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   }, [messageCount, planning]);
   useEffect(() => {
     if (!working) return;
-    const t = setTimeout(() => setReload((n) => n + 1), 4000);
+    return watchFilmEpisode(episodeId, {
+      onLive: setLive,
+      onChange: () => { if (loading.current) changed.current = true; else setReload((n) => n + 1); },
+    });
+  }, [working, episodeId]);
+  useEffect(() => {
+    if (!working) return;
+    const t = setTimeout(() => setReload((n) => n + 1), live ? 30000 : 4000);
     return () => clearTimeout(t);
-  }, [working, reload]);
+  }, [working, reload, live]);
 
   const note = (text: string) => setLog((l) => (l[l.length - 1] === text ? l : [...l.slice(-19), text]));
   // A new reply in the thread replaces the notes that led to it.
