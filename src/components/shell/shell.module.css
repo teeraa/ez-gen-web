@@ -1,5 +1,5 @@
-/* Shared signed-in app shell: an icon rail that expands into a labelled sidebar, plus a top
-   navbar. Colours read the landing page tokens when present (so it follows that page's
+/* Shared signed-in app shell: a rail with each name under its icon (a drawer on phones),
+   plus a top navbar. Colours read the landing page tokens when present (so it follows that page's
    light/dark theme) and fall back to the studio's quiet white palette everywhere else. */
 
 .frame {
@@ -13,22 +13,17 @@
   --sh-accent-soft: var(--accent-soft, light-dark(rgba(0, 102, 204, 0.08), rgb(87 171 255 / 0.08)));
   --sh-glass: var(--glass, light-dark(rgba(255, 255, 255, 0.82), rgb(25 25 26 / 0.82)));
   --sh-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --rail: 72px;
-  --rail-open: 236px;
-  --rail-w: var(--rail);
+  --rail: 84px;
+  --drawer: 236px;
   --topbar-h: 64px;
   min-height: 100vh;
   background: var(--sh-bg);
 }
-.frame[data-open="true"] {
-  --rail-w: var(--rail-open);
-}
 .column {
   min-width: 0;
-  transition: margin-left 0.35s var(--sh-ease);
 }
 .frame:has(.sidebar) .column {
-  margin-left: var(--rail-w);
+  margin-left: var(--rail);
 }
 
 /* ===== Sidebar / rail ===== */
@@ -36,22 +31,24 @@
   position: fixed;
   inset: 0 auto 0 0;
   z-index: 60;
-  width: var(--rail-w);
+  width: var(--rail);
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 14px 12px;
+  padding: 14px 8px;
   background: var(--sh-surface);
   border-right: 1px solid var(--sh-border);
   color: var(--sh-text);
-  transition: width 0.35s var(--sh-ease), transform 0.35s var(--sh-ease);
+  transition: transform 0.35s var(--sh-ease);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: none;
 }
 .brand {
+  flex: none;
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   height: 40px;
   padding: 0 6px;
@@ -72,6 +69,7 @@
   box-shadow: 0 6px 16px -6px var(--sh-accent);
 }
 .brandText {
+  display: none;
   font-weight: 700;
   letter-spacing: 0.01em;
 }
@@ -84,27 +82,30 @@
   gap: 2px;
   margin-top: 8px;
 }
+/* In the rail a group's name is only a dividing line. */
 .groupLabel {
-  height: 22px;
-  padding: 0 12px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--sh-muted);
+  height: 1px;
+  margin: 0 10px 6px;
+  overflow: hidden;
+  background: var(--sh-border);
+  color: transparent;
   white-space: nowrap;
-  opacity: 1;
-  transition: opacity 0.2s;
 }
 .item {
   position: relative;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  height: 42px;
-  padding: 0 13px;
+  justify-content: center;
+  gap: 4px;
+  min-height: 54px;
+  padding: 7px 0 6px;
   border-radius: 12px;
   color: var(--sh-muted);
   text-decoration: none;
-  font-size: 14px;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.4;
   white-space: nowrap;
   transition: background 0.2s, color 0.2s;
 }
@@ -125,7 +126,7 @@
 .itemOn::before {
   content: "";
   position: absolute;
-  left: -12px;
+  left: -8px;
   top: 10px;
   bottom: 10px;
   width: 3px;
@@ -136,9 +137,6 @@
   background: var(--sh-accent-soft);
   color: var(--sh-accent);
 }
-.label {
-  transition: opacity 0.2s;
-}
 .itemDisabled,
 .itemDisabled:hover {
   background: none;
@@ -147,7 +145,7 @@
   cursor: not-allowed;
 }
 .soon {
-  margin-left: 8px;
+  display: block;
   padding: 1px 7px;
   border-radius: 999px;
   background: var(--sh-surface-2);
@@ -225,51 +223,6 @@
   cursor: pointer;
   font: inherit;
   width: 100%;
-}
-
-.iconCollapse,
-.frame[data-open="true"] .iconExpand {
-  display: none;
-}
-.frame[data-open="true"] .iconCollapse {
-  display: block;
-}
-
-/* Collapsed rail: hide text, show a tooltip on hover/focus. */
-.frame:not([data-open="true"]) .label,
-.frame:not([data-open="true"]) .groupLabel,
-.frame:not([data-open="true"]) .brandText,
-.frame:not([data-open="true"]) .signOut {
-  opacity: 0;
-  pointer-events: none;
-}
-.frame:not([data-open="true"]) .groupLabel {
-  height: 1px;
-  margin: 6px 10px;
-  background: var(--sh-border);
-  color: transparent;
-}
-.frame:not([data-open="true"]) .item::after {
-  content: attr(data-tip);
-  position: fixed;
-  left: calc(var(--rail) + 6px);
-  transform: translateX(-4px);
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: light-dark(#14203a, #d8e2f5);
-  color: light-dark(#fff, #19191a);
-  font-size: 12px;
-  font-weight: 500;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.15s, transform 0.15s;
-  z-index: 80;
-}
-.frame:not([data-open="true"]) .item:hover::after,
-.frame:not([data-open="true"]) .item:focus-visible::after {
-  opacity: 1;
-  transform: none;
 }
 
 /* ===== Topbar ===== */
@@ -475,35 +428,57 @@
   display: none;
 }
 
+/* Short laptop and tablet screens: every menu still fits without scrolling. */
+@media (min-width: 851px) and (max-height: 760px) {
+  .item {
+    gap: 2px;
+    min-height: 47px;
+    padding: 4px 0 3px;
+  }
+}
 @media (max-width: 850px) {
   .frame:has(.sidebar) .column {
     margin-left: 0;
   }
   .sidebar {
-    width: var(--rail-open);
+    width: var(--drawer);
+    padding: 14px 12px;
     transform: translateX(-100%);
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
   }
   .frame[data-mobile-open="true"] .sidebar {
     transform: none;
   }
-  /* On phones the drawer always shows labels. */
-  .frame .label,
-  .frame .groupLabel,
-  .frame .brandText,
-  .frame .signOut {
-    opacity: 1 !important;
-    pointer-events: auto !important;
+  /* The drawer has room for names beside the icons. */
+  .brand {
+    justify-content: flex-start;
   }
-  .frame .groupLabel {
-    height: 22px !important;
-    margin: 0 !important;
-    background: none !important;
-    color: var(--sh-muted) !important;
+  .brandText {
+    display: block;
   }
-  .frame .item::after,
-  .collapseToggle {
-    display: none !important;
+  .groupLabel {
+    height: 22px;
+    margin: 0;
+    padding: 0 12px;
+    background: none;
+    color: var(--sh-muted);
+    font-size: 11px;
+    font-weight: 500;
+  }
+  .item {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 42px;
+    padding: 0 13px;
+    font-size: 14px;
+  }
+  .itemOn::before {
+    left: -12px;
+  }
+  .soon {
+    display: inline-block;
+    margin-left: 8px;
   }
   .frame[data-mobile-open="true"] .backdrop {
     display: block;
@@ -530,26 +505,6 @@
   .column {
     transition: none !important;
   }
-}
-
-/* Logo with the collapse toggle beside it; collapsed, the toggle sits under the logo. */
-.brandRow {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-bottom: 10px;
-}
-.brandRow .brand {
-  flex: 1;
-  min-width: 0;
-  margin-bottom: 0;
-}
-.frame:not([data-open="true"]) .brandRow {
-  flex-direction: column;
-  align-items: flex-start;
-}
-.frame:not([data-open="true"]) .brandRow .collapseToggle {
-  margin-left: 4px;
 }
 
 /* Account dropdown under the avatar in the navbar. */
@@ -618,17 +573,4 @@
 .menuDanger,
 .menuDanger svg {
   color: light-dark(#b42318, #ff9d94);
-}
-/* Collapsed rail: the toggle sits under the logo mark, centred like the icons. */
-.frame:not([data-open="true"]) .brandRow {
-  align-items: center;
-  gap: 6px;
-}
-.frame:not([data-open="true"]) .brandRow .collapseToggle {
-  margin-left: 0;
-}
-/* Collapsed rail stacks logo and toggle in a column; the logo must keep its own height there. */
-.frame:not([data-open="true"]) .brandRow .brand {
-  flex: none;
-  width: 100%;
 }

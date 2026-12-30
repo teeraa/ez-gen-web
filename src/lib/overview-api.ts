@@ -3,7 +3,7 @@
 
 import { parseEnvelope, type ParsedResponse } from "./api-envelope.ts";
 
-export type OverviewKind = "image" | "video" | "film_video" | "film_clip" | "film_character" | "voice" | "product";
+export type OverviewKind = "image" | "video" | "film_video" | "film_clip" | "film_character" | "promo_video" | "voice" | "product";
 export type OverviewMenuKey = "image" | "video" | "film" | "voice" | "marketplace";
 export type OverviewLibraryKind = "film_character" | "film_video" | "voice" | "product";
 
@@ -15,6 +15,8 @@ export interface OverviewItem {
   mediaType: "image" | "video" | "audio" | "";
   url: string | null;
   expiresAt: string | null;
+  /** A still of a video, to show before it plays; only in the latest videos. */
+  posterUrl?: string;
   seconds: number;
   /** The studio page the work was made in. */
   href: string;
@@ -30,6 +32,8 @@ export interface OverviewMenu {
   active: number;
   extra: number;
   samples: OverviewItem[];
+  /** When the newest work was made; only in the summary. */
+  lastAt?: string;
 }
 
 export interface Overview { menus: OverviewMenu[] }
@@ -40,6 +44,15 @@ export type OverviewPointsRange = "day" | "month" | "year";
 export interface OverviewPointBucket { start: string; label: string; image: number; video: number; film: number; voice: number }
 export interface OverviewPointMenu { key: OverviewMenuKey; points: number }
 export interface OverviewPoints { range: OverviewPointsRange; total: number; buckets: OverviewPointBucket[]; byMenu: OverviewPointMenu[] }
+
+export type OverviewShotState = "ready" | "working" | "failed" | "todo";
+/** How far one film episode is, with the state of every shot in film order. */
+export interface OverviewFilm {
+  id: string; name: string; episodeNumber: number | null; episodeTitle: string; shots: OverviewShotState[];
+  planning: boolean; outline: boolean; exported: boolean; href: string; updatedAt: string;
+}
+/** The dashboard's first paint: numbers only, no media. films is null when the API is older than this page. */
+export interface OverviewSummary { menus: OverviewMenu[]; films: OverviewFilm[] | null; balance: number | null; points: OverviewPoints }
 
 /** One unfinished job, for the dashboard's failed-work modal. */
 export interface OverviewFailedItem { id: string; menu: "image" | "video" | "film"; title: string; reason: string; href: string; createdAt: string }
@@ -78,7 +91,38 @@ async function call<T>(path: string, signal?: AbortSignal): Promise<T> {
   return body.data as T;
 }
 
+async function summary(signal?: AbortSignal): Promise<OverviewSummary> {
+  try {
+    return await call<OverviewSummary>("overview/summary", signal);
+  } catch (error) {
+    if (!(error instanceof OverviewApiError && error.status === 404)) throw error;
+    // The web can be released before the API: show what the older endpoints know.
+    const [all, points] = await Promise.all([call<Overview>("overview", signal), call<OverviewPoints>("overview/points?range=day", signal)]);
+    return { menus: all.menus, films: null, balance: null, points };
+  }
+}
+
+/** The newest videos the studio made: film, สร้างวิดีโอ and Marketplace promo clips. */
+async function videos(limit: number, signal?: AbortSignal): Promise<OverviewItem[]> {
+  try {
+    return (await call<{ items: OverviewItem[] }>(`overview/videos?limit=${limit}`, signal)).items;
+  } catch (error) {
+    if (!(error instanceof OverviewApiError && error.status === 404)) throw error;
+    // An older API has no such list: take the videos among its dashboard samples,
+    // one per film episode, as its shots look alike.
+    const all = await call<Overview>("overview", signal);
+    const episodes = new Set<string>();
+    return all.menus.flatMap((m) => m.samples.filter((it) => {
+      if (!it.url || it.mediaType !== "video") return false;
+      if (m.key !== "film") return true;
+      return !episodes.has(it.href) && !!episodes.add(it.href);
+    })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  }
+}
+
 export const overviewApi = {
+  summary,
+  videos,
   dashboard: (signal?: AbortSignal) => call<Overview>("overview", signal),
   points: (range: OverviewPointsRange, signal?: AbortSignal) => call<OverviewPoints>(`overview/points?range=${range}`, signal),
   failed: (signal?: AbortSignal) => call<OverviewFailed>("overview/failed", signal),

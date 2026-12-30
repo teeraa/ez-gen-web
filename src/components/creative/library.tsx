@@ -28,7 +28,7 @@ const TYPES: { value: AssetType; label: string; icon: typeof UserRound; create: 
 const typeOf = (value: string) => TYPES.find((t) => t.value === value) ?? TYPES[0];
 const typeLabel = (type: string) => typeOf(type).label;
 const isAssetKind = (type: AssetType): type is AssetKind => type === "character" || type === "video" || type === "prop";
-const ITEM_LABEL: Record<OverviewItem["kind"], string> = { image: "ภาพ", video: "วิดีโอ", film_video: "ภาพยนตร์", film_clip: "คลิปภาพยนตร์", film_character: "ตัวละครภาพยนตร์", voice: "เสียง", product: "สินค้า" };
+const ITEM_LABEL: Record<OverviewItem["kind"], string> = { image: "ภาพ", video: "วิดีโอ", film_video: "ภาพยนตร์", film_clip: "คลิปภาพยนตร์", film_character: "ตัวละครภาพยนตร์", promo_video: "คลิปโปรโมต", voice: "เสียง", product: "สินค้า" };
 const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "numeric" });
 
 type Viewing = { url: string; type: "image" | "video"; title: string };

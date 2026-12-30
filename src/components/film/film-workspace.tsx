@@ -5,7 +5,6 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { PageCrumbs } from "@/components/shell/page-crumbs";
-import { useCompactRail } from "@/components/shell/shell-frame";
 import {
   AlertCircle, ArrowLeft, ArrowUp, Camera, Check, ChevronLeft, ChevronRight, Clapperboard, Clock, Download, Film, HelpCircle, Link2, LoaderCircle, MapPin,
   FileText, MessagesSquare, Mic, Package, PanelLeftClose, Pause, Pencil, Play, Plus, RefreshCw, Save, Scissors, Settings2, Sparkles, Trash2, Users, Wand2, X,
@@ -107,7 +106,6 @@ export function FilmWorkspace({ seriesId, episodeId }: { seriesId: string; episo
   // Shot details open as a sidebar beside the clip (a click on a shot, the shot-bar buttons, or
   // adding a shot); the timeline keeps its full width, so it never jumps under the pointer.
   const [detailsOpen, showDetails] = useState(false);
-  useCompactRail();
   /** How a shot opened before the timeline's join button made it continue the previous one. */
   const openedAs = useRef(new Map<string, ShotDraft["transition"]>());
   // Sidebar sections the user opened or closed; the long directions start closed.
