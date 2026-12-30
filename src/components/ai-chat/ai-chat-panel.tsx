@@ -6,6 +6,7 @@ import {EditorApiError, type EditorProject} from "@/lib/video-editor-api";
 import {videoEditorAiApi, type AiJob} from "@/lib/video-editor-ai-api";
 import {videoEditorAiChatApi, type AiChatMessage, type AiChatModel, type AiChatThread} from "@/lib/video-editor-ai-chat-api";
 import type {EditorPersistence} from "@/components/ai-editor/use-editor-ai";
+import { useLivePoll } from "@/hooks/use-live-poll";
 import {ChatMessage} from "./chat-message";
 import {PROMPT_TEMPLATES, firstPlaceholder, type PromptTemplate} from "./prompt-templates";
 import styles from "./ai-chat.module.css";
@@ -83,16 +84,12 @@ export function AiChatPanel({persistence, onApply}: {persistence: EditorPersiste
 
   const jobIds = useMemo(() => [...new Set(messages.map(item => item.jobId).filter((id): id is string => Boolean(id)))], [messages]);
   const activeJobs = jobIds.filter(id => !lostJobs[id] && (!jobs[id] || ACTIVE_JOB.has(jobs[id].status))).join(",");
-  useEffect(() => {
-    if (!activeJobs) return;
-    const load = () => activeJobs.split(",").forEach(id => videoEditorAiApi.job(id).then(job => {if (alive.current) setJobs(current => ({...current, [id]: job}));}, failure => {
+  const loadJobs = useCallback(() => Promise.all(activeJobs.split(",").filter(Boolean).map(id => videoEditorAiApi.job(id).then(job => {if (alive.current) setJobs(current => ({...current, [id]: job}));}, failure => {
       // A job that no longer exists (or belongs to no one here) would otherwise be polled forever.
       if (alive.current && failure instanceof EditorApiError && (failure.status === 404 || failure.status === 403)) setLostJobs(current => ({...current, [id]: true}));
-    }));
-    load();
-    const timer = window.setInterval(load, 4000);
-    return () => window.clearInterval(timer);
-  }, [activeJobs]);
+    }))), [activeJobs]);
+  useEffect(() => {if (activeJobs) void loadJobs();}, [activeJobs, loadJobs]);
+  useLivePoll(activeJobs || null, "editor", 4000, loadJobs);
 
   async function send(text = input, agreed = readConsent()) {
     const value = text.trim();

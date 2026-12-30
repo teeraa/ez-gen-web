@@ -41,6 +41,12 @@ import { validateReferenceFile } from "@/lib/character-reference";
 import { jobsApi, uploadsApi } from "@/lib/api";
 import { jobStatusLabel } from "@/lib/creative-labels";
 import type { AspectRatio, JobDTO } from "@/types/api";
+
+/** "16:9" as the --ratio number the frames in image-studio.module.css are sized from. */
+const ratioStyle = (value: string) => {
+  const [w, h] = value.split(":").map(Number);
+  return { "--ratio": w / h } as React.CSSProperties;
+};
 export function Composer({ publicView = false }: { publicView?: boolean }) {
   const router = useRouter();
   const [capability, setCapability] = useState<ImageCapabilities | null>(null);
@@ -486,11 +492,10 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
               <legend>สัดส่วนภาพ</legend>
               <div className={ui.ratios} role="group" aria-label="สัดส่วนภาพ">
                 {ratios.map((r) => {
-                  const [w, h] = r.split(":").map(Number);
                   return (
                     <button type="button" key={r} aria-pressed={ratio === r}
                       onClick={() => { ratioTouched.current = true; setRatio(r); persistDraft({ aspectRatio: r }); }}>
-                      <span className={ui.ratioShape} style={{ aspectRatio: `${w} / ${h}` }} aria-hidden />
+                      <span className={ui.ratioShape} style={ratioStyle(r)} aria-hidden />
                       {r}
                     </button>
                   );
@@ -576,7 +581,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
             </div>
             {active && (
               <div className={`generation-pending ${ui.pending}`}>
-                <div className={ui.pendingFrame} style={{ aspectRatio: ratio.replace(":", " / ") }}><LoaderCircle className="spin" /></div>
+                <div className={ui.pendingFrame} style={ratioStyle(ratio)}><LoaderCircle className="spin" /></div>
                 <p>ภาพของคุณ{" "}{job.status === "queued" ? "กำลังรอคิว" : "กำลังสร้าง"}. ระหว่างรอ คุณสามารถไปหน้าอื่นในสตูดิโอได้</p>
                 <Link href="/studio/jobs">ติดตามสถานะการสร้าง ↗</Link>
               </div>
@@ -630,7 +635,7 @@ export function Composer({ publicView = false }: { publicView?: boolean }) {
         ) : (
           <div className={ui.empty}>
             <div className={ui.emptyArt} aria-hidden>
-              {[0, 1, 2].map((i) => <span key={i} style={{ aspectRatio: ratio.replace(":", " / ") }}><ImageIcon /></span>)}
+              {[0, 1, 2].map((i) => <span key={i} style={ratioStyle(ratio)}><ImageIcon /></span>)}
             </div>
             <h2>ภาพที่สร้างจะแสดงที่นี่</h2>
             <p>พิมพ์คำอธิบายทางซ้าย เลือกสไตล์และสัดส่วน แล้วกด “สร้างภาพ{subject}”</p>

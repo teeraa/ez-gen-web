@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { AlertTriangle, Copy, Download, ExternalLink, Film, Loader2, Plus, RefreshCw, Send, Trash2, Wand2, X } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
+import { useLivePoll } from "@/hooks/use-live-poll";
 import s from "./mp.module.css";
 import { directorApi } from "@/lib/director-api";
 import { characterVoiceLabel } from "@/lib/voice-api";
@@ -87,12 +88,10 @@ export function ProductContents({ product, contents, setContents, draft, clearDr
   }, []);
 
   // Clips render in the background; refresh while any is still being made.
-  useEffect(() => {
-    if (!rendering) return;
-    const ctl = new AbortController();
-    const timer = window.setInterval(() => { marketplaceApi.contents(product.id, ctl.signal).then(setContents).catch(() => undefined); }, CLIP_POLL_MS);
-    return () => { window.clearInterval(timer); ctl.abort(); };
-  }, [rendering, product.id, setContents]);
+  useLivePoll(rendering ? product.id : null, "video", CLIP_POLL_MS, async (signal) => {
+    const next = await marketplaceApi.contents(product.id, signal);
+    if (!signal.aborted) setContents(next);
+  });
 
   const closeAll = () => { setPromo(null); setBrief(null); clearDraft(); };
   const openPromo = () => { setBrief(null); clearDraft(); setPromo({}); };

@@ -9,6 +9,7 @@ import type { SessionUser } from "@/lib/auth/session";
 import type { PointsBalance } from "@/lib/points";
 import { POINTS_CHANGED_EVENT, fetchPointsBalance } from "@/lib/points-client";
 import { clearStudioSessionStorage } from "@/lib/studio-session-storage";
+import { live } from "@/lib/live";
 import { initials } from "./app-sidebar";
 import { JobsMenu } from "./jobs-menu";
 import { DASHBOARD_HREF, currentPage, currentSection } from "./nav-items";
@@ -20,7 +21,7 @@ import s from "./shell.module.css";
 const formatPoints = (value: number) => value.toLocaleString("th-TH", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 // Points change while the user stays on one page (generation charges, refunds), so the
-// server-rendered value is refreshed on focus, on explicit change events and every 30s.
+// server-rendered value is refreshed on focus, on explicit change events and when the server says so.
 function useLiveBalance(initial: PointsBalance): PointsBalance {
   const [balance, setBalance] = useState(initial);
   useEffect(() => {
@@ -33,12 +34,15 @@ function useLiveBalance(initial: PointsBalance): PointsBalance {
         if (points !== null) setBalance((b) => ({ ...b, points, unavailable: false }));
       });
     };
-    const timer = window.setInterval(refresh, 30000);
+    // Events say when the balance changed; the timer is for when none arrive.
+    const timer = window.setInterval(() => { if (!live.isLive()) refresh(); }, 30000);
+    const unlisten = live.listen(["points"], refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener(POINTS_CHANGED_EVENT, refresh);
     return () => {
       controller?.abort();
       window.clearInterval(timer);
+      unlisten();
       window.removeEventListener("focus", refresh);
       window.removeEventListener(POINTS_CHANGED_EVENT, refresh);
     };

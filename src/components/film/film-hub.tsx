@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Film, Plus, X } from "lucide-react";
+import { Play, Plus, X } from "lucide-react";
 import w from "@/components/workbench/workbench.module.css";
 import d from "@/components/director/director.module.css";
 import { formatDate } from "@/components/director/director-data";
@@ -35,7 +35,6 @@ export function FilmHub() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [defaults, setDefaults] = useState<SeriesDefaults>({ aspectRatio: "", style: "", resolution: "" });
-  const [showSettings, setShowSettings] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<Submission | null>(null);
@@ -77,7 +76,6 @@ export function FilmHub() {
       style: text(saved?.body.style, caps.styles[0]?.value ?? ""),
       resolution: text(saved?.body.resolution, (caps.resolutions.find((r) => r.available && r.value === "1080p") ?? caps.resolutions.find((r) => r.available))?.value ?? ""),
     });
-    setShowSettings(false);
     setError(null);
     setCreating(true);
   };
@@ -146,16 +144,21 @@ export function FilmHub() {
     setError(null);
   };
 
+  // The list comes newest first: the story worked on last gets the stage on page 1.
+  const latest = page === 1 && list?.page === 1 ? list.items[0] : undefined;
+  const others = latest ? list?.items.slice(1) ?? [] : list?.items ?? [];
+  const episodes = (s: Series) => (s.episodeCount > 0 ? `${s.episodeCount} ตอน` : "ยังไม่มีตอน");
+  const actions = (s: Series) => (
+    <CardActions name={s.name} renameLabel="เปลี่ยนชื่อเรื่อง" deleteLabel="ลบเรื่อง" onRename={() => setRenaming(s)} onDelete={() => { void remove(s); }} />
+  );
   const styleLabel = (value: string) => caps?.styles.find((s) => s.value === value)?.label ?? value;
 
   return (
     <div className={w.page}>
       {confirmDialog}
-      <header className={f.hero}>
-        <div>
-          <h1><Film aria-hidden /> ภาพยนตร์</h1>
-          <p>เล่าไอเดียในแชต แล้วดูเรื่องราว ตัวละคร ฉาก และช็อตก่อตัวขึ้นจนเป็นภาพยนตร์ แต่ละเรื่องแบ่งเป็นตอนได้</p>
-        </div>
+      <header className={f.head}>
+        <h1>ภาพยนตร์</h1>
+        {list && <span>{list.total} เรื่อง</span>}
         <button type="button" className={w.primary} disabled={!caps} onClick={openCreate}><Plus aria-hidden />สร้างเรื่องใหม่</button>
       </header>
 
@@ -170,45 +173,53 @@ export function FilmHub() {
       {notice && <div role="alert" className={d.hint}>{notice} <button type="button" className={w.secondary} onClick={() => setNotice(null)}>ปิด</button></div>}
       {caps && !caps.enabled && <p role="status">{caps.unavailableReason ?? "ระบบสร้างเนื้อหายังไม่พร้อมใช้งาน"}</p>}
 
-      <section className={d.section} aria-labelledby="film-stories">
-        <div className={d.sectionHead}>
-          <h2 id="film-stories">เรื่องของฉัน</h2>
-          {list && <span className={w.tag}>{list.total} เรื่อง</span>}
-        </div>
+      <section className={f.lobby} aria-label="เรื่องของฉัน">
         {listError && <div role="alert" className={d.hint}>โหลดรายการเรื่องไม่สำเร็จ · {listError} <button type="button" className={w.secondary} onClick={() => setReload((n) => n + 1)}>ลองโหลดใหม่</button></div>}
-        {!list && !listError && <p role="status">กำลังโหลดเรื่อง…</p>}
-        {list && list.items.length === 0 && (
-          <div className={f.firstRun}>
-            <Film aria-hidden />
-            <h3>เริ่มภาพยนตร์เรื่องแรก</h3>
-            <p>ตั้งชื่อเรื่องอย่างเดียวก็เริ่มได้ ระบบจะเปิดตอนที่ 1 ให้คุยกับผู้ช่วยทันที</p>
-            <button type="button" className={w.primary} disabled={!caps} onClick={openCreate}><Plus aria-hidden />สร้างเรื่องแรก</button>
+        {!list && !listError && <div role="status" aria-label="กำลังโหลดเรื่อง" className={`${f.stage} ${f.stageLoading}`} />}
+        {list && list.total === 0 && (
+          <div className={`${f.stage} ${f.stageEmpty}`}>
+            <div className={f.stageText}>
+              <h2>เรื่องแรกของคุณเริ่มตรงนี้</h2>
+              <p>ตั้งชื่อเรื่อง แล้วเล่าไอเดียในแชต ผู้ช่วยจะวางเรื่องราว ตัวละคร ฉาก และช็อตให้</p>
+              <button type="button" className={f.stageButton} disabled={!caps} onClick={openCreate}><Plus aria-hidden />สร้างเรื่องแรก</button>
+            </div>
           </div>
         )}
-        {list && list.items.length > 0 && (
-          <div className={d.projects}>
-            <button type="button" className={d.newProject} disabled={!caps} onClick={openCreate}>
-              <span><Plus aria-hidden /></span><span>สร้างเรื่องใหม่</span><small className={d.hint}>ตั้งชื่อแล้วเริ่มแชตตอนที่ 1 ได้เลย</small>
-            </button>
-            {list.items.map((s) => (
-              <div key={s.id} className={d.cardWrap}>
-                <Link href={`/studio/film/${s.id}`} className={d.project}>
-                  <div className={d.cover}>
-                    <ShotArt url={s.coverImageUrl} label={`ปก ${s.name}`} onError={() => failedMedia(s.id, s.coverImageExpiresAt)} />
-                    <div className={d.coverTags}><span>{s.aspectRatio}</span><span>{styleLabel(s.style)}</span></div>
-                  </div>
-                  <div className={d.projectBody}>
-                    <h3 title={s.name}>{s.name}</h3>
-                    <div className={d.projectMeta}>
-                      <span>{s.episodeCount > 0 ? `${s.episodeCount} ตอน` : "ยังไม่มีตอน"}</span>
-                      <span>อัปเดต {formatDate(s.updatedAt)}</span>
-                    </div>
-                  </div>
-                </Link>
-                <CardActions name={s.name} renameLabel="เปลี่ยนชื่อเรื่อง" deleteLabel="ลบเรื่อง" onRename={() => setRenaming(s)} onDelete={() => { void remove(s); }} />
+        {latest && (
+          <div className={d.cardWrap}>
+            <Link href={`/studio/film/${latest.id}`} className={f.stage}>
+              {latest.coverImageUrl && (
+                <div className={f.backdrop}>
+                  <ShotArt url={latest.coverImageUrl} label={`ปก ${latest.name}`} onError={() => failedMedia(latest.id, latest.coverImageExpiresAt)} />
+                </div>
+              )}
+              <div className={f.stageText}>
+                <span>ทำล่าสุด {formatDate(latest.updatedAt)}</span>
+                <h2 title={latest.name}>{latest.name}</h2>
+                <p>{episodes(latest)} · {styleLabel(latest.style)} · {latest.aspectRatio} · {latest.resolution}</p>
+                <span className={f.stageButton}><Play aria-hidden />ทำต่อ</span>
               </div>
-            ))}
+            </Link>
+            {actions(latest)}
           </div>
+        )}
+        {others.length > 0 && (
+          <ul className={f.wall}>
+            {others.map((s) => (
+              <li key={s.id} className={d.cardWrap}>
+                <Link href={`/studio/film/${s.id}`} className={f.poster}>
+                  <div className={f.posterArt}>
+                    {s.coverImageUrl
+                      ? <ShotArt url={s.coverImageUrl} label={`ปก ${s.name}`} onError={() => failedMedia(s.id, s.coverImageExpiresAt)} />
+                      : <span className={f.posterBlank} aria-hidden>{s.name}</span>}
+                  </div>
+                  <h3 title={s.name}>{s.name}</h3>
+                  <p>{episodes(s)} · {formatDate(s.updatedAt)}</p>
+                </Link>
+                {actions(s)}
+              </li>
+            ))}
+          </ul>
         )}
         {list && list.total > list.limit && (
           <div className={w.toolbar}>
@@ -221,7 +232,7 @@ export function FilmHub() {
 
       {creating && caps && (
         <CreateModal onClose={() => { if (!submitting) setCreating(false); }}>
-          <form className={d.modal} role="dialog" aria-modal="true" aria-labelledby="new-film-title" onSubmit={(e) => { e.preventDefault(); void create(); }}>
+          <form className={`${d.modal} ${f.createModal}`} role="dialog" aria-modal="true" aria-labelledby="new-film-title" onSubmit={(e) => { e.preventDefault(); void create(); }}>
             <div className={d.modalHead}>
               <div>
                 <h2 id="new-film-title">สร้างเรื่องใหม่</h2>
@@ -231,16 +242,13 @@ export function FilmHub() {
             </div>
             {error && <p role="alert" className={d.formError}>{error}</p>}
             {pending && <p role="status" className={d.hint}>กำลังใช้ข้อมูลจากคำขอเดิมที่ยังไม่ยืนยันผล เพื่อป้องกันการสร้างซ้ำ</p>}
-            <label className={w.field}>
-              <span className={w.fieldRow}>ชื่อเรื่อง<span className={w.counter}>{name.length}/{NAME_MAX}</span></span>
-              <input required maxLength={NAME_MAX} value={name} placeholder="เช่น อโยธยา: ก่อนรุ่งสาง" disabled={!!pending || submitting} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <button type="button" className={f.disclosure} aria-expanded={showSettings} onClick={() => setShowSettings((v) => !v)}>
-              <ChevronDown aria-hidden data-open={showSettings} />
-              ตั้งค่าภาพ
-              <small>{defaults.aspectRatio} · {styleLabel(defaults.style)} · {defaults.resolution} — ใช้ค่านี้ได้เลย หรือเปลี่ยนภายหลังในตั้งค่าเรื่อง</small>
-            </button>
-            {showSettings && <SeriesFields caps={caps} value={defaults} onChange={setDefaults} disabled={!!pending || submitting} />}
+            <div className={f.createBody}>
+              <label className={w.field}>
+                <span className={w.fieldRow}>ชื่อเรื่อง<span className={w.counter}>{name.length}/{NAME_MAX}</span></span>
+                <input required maxLength={NAME_MAX} value={name} placeholder="เช่น อโยธยา: ก่อนรุ่งสาง" disabled={!!pending || submitting} onChange={(e) => setName(e.target.value)} />
+              </label>
+              <SeriesFields caps={caps} value={defaults} onChange={setDefaults} disabled={!!pending || submitting} />
+            </div>
             <div className={d.modalActions}>
               <button type="button" className={w.secondary} disabled={submitting} onClick={() => setCreating(false)}>ยกเลิก</button>
               <button className={w.primary} disabled={(!name.trim() && !pending) || !defaults.aspectRatio || !defaults.style || !defaults.resolution || submitting}>

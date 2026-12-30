@@ -15,7 +15,10 @@ export interface RefreshOptions<T> {
   initial?: boolean;
   initialPlan?: RefreshPlan;
   clock?: RefreshClock;
+  /** Whether the server reports changes by itself (lib/live.ts); polls then only as a backup. */
+  live?: () => boolean;
 }
+const LIVE_BACKUP_MS = 15000;
 const clock: RefreshClock = {
   now: () => Date.now(),
   setTimeout: (callback, delay) => setTimeout(callback, delay),
@@ -36,6 +39,7 @@ export function createRefreshController<T>(options: RefreshOptions<T>) {
   let current: AbortController | null = null;
   let resumeQueued = false;
   let queued: RefreshReason | null = null;
+  let changedMeanwhile = false;
   let plan = options.initialPlan ?? {};
   let attemptedExpiry: number | undefined;
   let lastResume = -Infinity;
@@ -50,7 +54,7 @@ export function createRefreshController<T>(options: RefreshOptions<T>) {
     const expiry = eligible.length ? Math.min(...eligible) : undefined;
     const expiryDelay = expiry !== undefined && Number.isFinite(expiry) && expiry !== attemptedExpiry && (expiry > now || attemptedExpiry === undefined)
       ? Math.max(1000, expiry - now) : Infinity;
-    const pollDelay = plan.poll ? Math.max(1000, plan.pollDelayMs ?? options.intervalMs) : Infinity;
+    const pollDelay = plan.poll ? Math.max(options.live?.() ? LIVE_BACKUP_MS : 1000, plan.pollDelayMs ?? options.intervalMs) : Infinity;
     const delay = Math.min(expiryDelay, pollDelay);
     if (!Number.isFinite(delay)) return;
     const reason = expiryDelay <= pollDelay ? "expiry" : "poll";
@@ -84,13 +88,23 @@ export function createRefreshController<T>(options: RefreshOptions<T>) {
         options.onRefreshing?.(false);
         if (resumeQueued && visible) { resumeQueued = false; lastResume = -Infinity; void refresh("resume"); }
         else if (queued && visible) { const next = queued; queued = null; void refresh(next); }
+        else if (changedMeanwhile && visible && plan.poll) { changedMeanwhile = false; void refresh("poll"); }
         else arm();
+        changedMeanwhile = false;
       }
     }
     return true;
   }
   const controller = {
     refresh,
+    /** The server says something changed: ask now if work is still running. */
+    changed() {
+      if (disposed || !visible) return;
+      if (current) changedMeanwhile = true;
+      else if (plan.poll) void refresh("poll");
+    },
+    /** live() changed: wait for the next poll as long as it now says. */
+    rearm() { if (!disposed && !current) arm(); },
     setVisible(next: boolean) {
       if (disposed || next === visible) return;
       visible = next;

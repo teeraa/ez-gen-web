@@ -308,11 +308,12 @@
   background: var(--is-tint);
   color: var(--is-primary);
 }
+/* Frames in the chosen ratio: the width is what fits both sides of the box, the height follows.
+   A max-width or max-height would cut one side only and break the ratio. */
 .ratioShape {
   display: block;
-  max-width: 26px;
-  max-height: 24px;
-  width: 26px;
+  width: min(26px, 24px * var(--ratio));
+  aspect-ratio: var(--ratio);
   border: 1.5px solid currentColor;
   border-radius: 3px;
 }
@@ -387,23 +388,24 @@
 }
 .emptyArt {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: center;
   gap: 10px;
-  height: 120px;
+  height: 144px;
 }
 .emptyArt span {
   display: grid;
+  flex: none;
   place-items: center;
-  height: 100%;
-  max-width: 120px;
+  width: min(118px, 26vw, 120px * var(--ratio));
+  aspect-ratio: var(--ratio);
   border: 1px dashed var(--is-hover);
   border-radius: 12px;
   background: var(--is-card);
   color: var(--is-hover);
 }
 .emptyArt span:nth-child(2) {
-  height: 120%;
-  transform: translateY(-6%);
+  width: min(142px, 31vw, 144px * var(--ratio));
 }
 .emptyArt svg {
   width: 22px;
@@ -477,8 +479,8 @@
 .pendingFrame {
   display: grid;
   place-items: center;
-  width: min(100%, 420px);
-  max-height: 62dvh;
+  width: min(100%, 420px, 62dvh * var(--ratio));
+  aspect-ratio: var(--ratio);
   border-radius: 14px;
   background: linear-gradient(100deg, var(--is-card-2) 30%, var(--is-card) 50%, var(--is-card-2) 70%) 0 0 / 300% 100%;
   animation: shimmer 1.6s linear infinite;

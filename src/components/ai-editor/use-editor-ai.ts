@@ -4,6 +4,7 @@ import {useCallback, useEffect, useRef, useState} from "react";
 import {EditorApiError, videoEditorApi, type EditorProject} from "@/lib/video-editor-api";
 import {videoEditorAiApi, type AiCapabilities, type AiCreateRequest, type AiDraftSegment, type AiJob} from "@/lib/video-editor-ai-api";
 import {copySegments, isBusy, keyFor, readAiIntents, sameAiDraft, staleJobUpdate, terminal, text, type Intents} from "@/lib/video-editor-ai-state";
+import {LIVE_BACKUP_MS, live} from "@/lib/live";
 import {approvalIdsForApply} from "./ai-composition";
 import type {useEditorProject} from "./use-editor-project";
 
@@ -81,16 +82,20 @@ export function useEditorAi(persistence: EditorPersistence, onApply: (project: E
   }, [receive]);
   useEffect(() => {
     if (!projectId) return;
-    const activeControllers = controllers.current, controller = new AbortController();activeControllers.add(controller);let inFlight = false, finishedAt = Date.now();
+    const activeControllers = controllers.current, controller = new AbortController();activeControllers.add(controller);let inFlight = false, again = false, finishedAt = Date.now();
     const tick = async (force = false) => {
       // While an action runs its own response is authoritative; a poll racing it could flag a false draft conflict.
-      if (inFlight || actionRef.current || controller.signal.aborted || !jobRef.current || (!force && !isBusy(jobRef.current) && Date.now() - finishedAt < 60000)) return;
+      if (inFlight) {if (force) again = true;return;}
+      const waitMs = !isBusy(jobRef.current) ? 60000 : live.isLive() ? LIVE_BACKUP_MS : 0;
+      if (actionRef.current || controller.signal.aborted || !jobRef.current || (!force && Date.now() - finishedAt < waitMs)) return;
       inFlight = true;
       try {await refresh(controller.signal);} catch (failure) {if (!controller.signal.aborted && alive.current) setError(text(failure));}
       finally {inFlight = false;finishedAt = Date.now();}
+      if (again) {again = false;void tick(true);}
     };
     const timer = setInterval(() => {void tick();}, 2000), focus = () => {void tick(true);};window.addEventListener("focus", focus);
-    return () => {controller.abort();activeControllers.delete(controller);clearInterval(timer);window.removeEventListener("focus", focus);};
+    const unlisten = live.listen(["editor"], focus);
+    return () => {unlisten();controller.abort();activeControllers.delete(controller);clearInterval(timer);window.removeEventListener("focus", focus);};
   }, [projectId, refresh]);
   useEffect(() => {
     if (job?.status !== "failed" || !job.retryAt) return;

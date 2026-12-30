@@ -1,8 +1,9 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { directorApi, mediaUrl, type Experiment } from "@/lib/director-api";
 import w from "@/components/workbench/workbench.module.css";
+import { useLivePoll } from "@/hooks/use-live-poll";
 
 const RECIPES: Record<string, string> = { pose3d: "base · 3D pose", faceless: "A1 · ไม่มีหน้า", clay: "A2 · หุ่นดินเทา", textonly: "A3 · ไม่มีภาพ" };
 const ORDER = ["pose3d", "faceless", "clay", "textonly"];
@@ -11,13 +12,13 @@ const ORDER = ["pose3d", "faceless", "clay", "textonly"];
 export function DirectorExperiments({ id }: { id: string }) {
   const [items, setItems] = useState<Experiment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const load = useCallback((signal: AbortSignal) => directorApi.experiments(id, signal).then(setItems).catch((e: unknown) => { if (!signal.aborted) setError(e instanceof Error ? e.message : String(e)); }), [id]);
   useEffect(() => {
     const controller = new AbortController();
-    const load = () => directorApi.experiments(id, controller.signal).then(setItems).catch((e: unknown) => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : String(e)); });
-    void load();
-    const timer = setInterval(() => { void load(); }, 15000);
-    return () => { controller.abort(); clearInterval(timer); };
-  }, [id]);
+    void load(controller.signal);
+    return () => controller.abort();
+  }, [load]);
+  useLivePoll(id, "director", 15000, load);
   if (error) return <div className={w.page}><p role="alert">{error}</p></div>;
   if (!items) return <div className={w.page}><p role="status">กำลังโหลดผลทดลอง…</p></div>;
   const shots = Array.from(new Map(items.map(x => [x.shotId, x.shot])).entries()).sort((a, b) => a[1].localeCompare(b[1], "th", { numeric: true }));

@@ -97,7 +97,7 @@
 .ratioChip { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 64px; padding: 8px 6px; border: 1px solid var(--c-line); border-radius: 12px; background: var(--c-bg); }
 .ratioChip strong { font-size: 12.5px; }
 .ratioChip small { font-size: 10.5px; color: var(--c-muted); }
-.ratioShape { display: block; height: 20px; max-width: 32px; border: 1.5px solid currentColor; border-radius: 3px; opacity: 0.55; }
+.ratioShape { display: block; height: 20px; max-width: 36px; border: 1.5px solid currentColor; border-radius: 3px; opacity: 0.55; }
 .ratioChip[aria-checked='true'] { border-color: var(--c-accent); background: var(--c-accent-soft); }
 .ratioChip[aria-checked='true'] .ratioShape { opacity: 1; color: var(--c-accent); }
 

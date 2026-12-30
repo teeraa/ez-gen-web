@@ -5,6 +5,7 @@ import { AlertCircle, Captions, Check, Download, Film, LoaderCircle, RefreshCw, 
 import { CreateModal } from "@/components/director/modal";
 import { FilmError, filmApi, filmErrorMessage, type FilmSeriesExport } from "@/lib/film-api";
 import { definiteRejection, finishSubmission, prepareSubmission } from "@/lib/director-submission";
+import { useLivePoll } from "@/hooks/use-live-poll";
 import f from "./film.module.css";
 import x from "./film-work.module.css";
 import h from "./film-hub.module.css";
@@ -28,12 +29,7 @@ export function FilmSeriesExportDialog({ seriesId, name, aspectRatio, onClose }:
     void load(controller.signal);
     return () => controller.abort();
   }, [load]);
-  useEffect(() => {
-    if (!working) return;
-    const controller = new AbortController();
-    const timer = window.setInterval(() => { void load(controller.signal); }, POLL_MS);
-    return () => { window.clearInterval(timer); controller.abort(); };
-  }, [working, load]);
+  useLivePoll(working ? seriesId : null, "film", POLL_MS, load);
 
   const start = async () => {
     const scope = `film-series-export:${seriesId}:${subtitles ? "burn" : "plain"}`;

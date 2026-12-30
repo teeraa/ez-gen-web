@@ -7,12 +7,17 @@ import { AlertCircle, CheckCircle2, ListChecks } from "lucide-react";
 import { OverviewApiError, overviewApi, type OverviewJob, type OverviewJobs } from "@/lib/overview-api";
 import { JOBS_CHANGED_EVENT } from "@/lib/jobs-events";
 import { notifyPointsChanged } from "@/lib/points-client";
+import { live } from "@/lib/live";
 import { usePopover } from "./use-popover";
 import s from "./shell.module.css";
 import j from "./jobs-menu.module.css";
 
 const BUSY_MS = 5000;
 const IDLE_MS = 30000;
+// While the server reports changes: only to keep the times and the list's own expiry right.
+const LIVE_MS = 60000;
+// Editing a film also counts as a change; look at most this often.
+const GAP_MS = 3000;
 // Finished jobs this browser has already seen or cleared.
 const SEEN_KEY = "ezgen:jobs-seen";
 const CLEARED_KEY = "ezgen:jobs-cleared";
@@ -99,16 +104,25 @@ export function JobsMenu() {
     let timer: number | undefined;
     let controller: AbortController | null = null;
     let stopped = false;
+    let looked = 0;
     const look = async () => {
       window.clearTimeout(timer);
       if (stopped || document.visibilityState !== "visible") return;
+      looked = Date.now();
       controller?.abort();
       const mine = controller = new AbortController();
       const busy = await load(mine.signal);
       if (stopped || mine !== controller || busy === null) return;
-      timer = window.setTimeout(look, busy ? BUSY_MS : IDLE_MS);
+      timer = window.setTimeout(look, live.isLive() ? LIVE_MS : busy ? BUSY_MS : IDLE_MS);
     };
     const soon = () => { void look(); };
+    const changed = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(look, Math.max(0, looked + GAP_MS - Date.now()));
+    };
+    const unlisten = live.listen(["film", "video", "editor"], changed);
+    // Events stopped: back to asking.
+    const unwatch = live.watch(() => { if (!live.isLive()) changed(); });
     void look();
     window.addEventListener("focus", soon);
     window.addEventListener(JOBS_CHANGED_EVENT, soon);
@@ -116,6 +130,8 @@ export function JobsMenu() {
     return () => {
       stopped = true;
       controller?.abort();
+      unlisten();
+      unwatch();
       window.clearTimeout(timer);
       window.removeEventListener("focus", soon);
       window.removeEventListener(JOBS_CHANGED_EVENT, soon);

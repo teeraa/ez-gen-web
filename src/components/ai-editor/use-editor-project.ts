@@ -2,6 +2,7 @@
 
 import {useCallback, useEffect, useRef, useState} from "react";
 import {EditorApiError, uploadInChunks, videoEditorApi, type EditorCapabilities, type EditorExport, type EditorMedia, type EditorProject, type EditorProjectSummary, type EditorRatio, type EditorResolution} from "@/lib/video-editor-api";
+import {LIVE_BACKUP_MS, live} from "@/lib/live";
 import type {VideoFrame} from "./video-thumbnails";
 import {AUDIO_EXTENSIONS, MAX_IMAGE_LAYERS, TRACK_LIMITS, incomingTracks, normaliseImageLayers, type TrackImageLayer, keepPendingExport, mediaKindOf, normaliseAudioClips, normaliseTextLayers, saveRequestBody, trackProblem, type TrackAudioClip, type TrackTextLayer} from "./tracks";
 export type Segment = {id: string; asset: string; start: number; end: number; volume: number; speed?: number; fadeIn?: number; fadeOut?: number; brightness?: number; contrast?: number; saturation?: number; fit?: "cover"; zoom?: number; panX?: number; panY?: number; zoomTo?: number; transition?: string; transitionDuration?: number};
@@ -69,9 +70,12 @@ export function useEditorProject(onOpen: () => void, initialProjectId?: string) 
     if (!projectId) return;
     const controller = new AbortController();
     let inFlight = false;
+    let again = false;
     let completedAt = Date.now();
     const tick = async (force = false) => {
-      if (controller.signal.aborted || inFlight || (!force && !pollFastRef.current && Date.now() - completedAt < 60000)) return;
+      if (inFlight) { if (force) again = true; return; }
+      const waitMs = !pollFastRef.current ? 60000 : live.isLive() ? LIVE_BACKUP_MS : 0;
+      if (controller.signal.aborted || (!force && Date.now() - completedAt < waitMs)) return;
       inFlight = true;
       const results = await Promise.allSettled([refreshExports(projectId, controller.signal), refreshAssets(projectId, controller.signal)]);
       if (!controller.signal.aborted && alive.current) {
@@ -80,12 +84,14 @@ export function useEditorProject(onOpen: () => void, initialProjectId?: string) 
       }
       completedAt = Date.now();
       inFlight = false;
+      if (again) { again = false; void tick(true); }
     };
     // The project lifetime owns cancellation; one refreshed list must not abort its sibling request.
     const interval = setInterval(() => { void tick(); }, 3000);
     const focus = () => { void tick(true); };
     window.addEventListener("focus", focus);
-    return () => { controller.abort(); clearInterval(interval); window.removeEventListener("focus", focus); };
+    const unlisten = live.listen(["editor"], focus);
+    return () => { unlisten(); controller.abort(); clearInterval(interval); window.removeEventListener("focus", focus); };
   }, [projectId, refreshAssets, refreshExports]);
   async function ensureProject() {
     if(projectRef.current)return projectRef.current;

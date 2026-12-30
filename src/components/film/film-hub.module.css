@@ -1,31 +1,5 @@
 /* ภาพยนตร์ — story list and episode list. Sits inside workbench .page for --wb-* tokens. */
 
-.hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-}
-.hero h1 {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  font-size: 26px;
-  font-weight: 600;
-}
-.hero h1 svg {
-  width: 26px;
-  height: 26px;
-  color: var(--wb-primary);
-}
-.hero p {
-  margin: 4px 0 0;
-  max-width: 640px;
-  color: var(--wb-muted);
-}
-
 .firstRun {
   display: flex;
   flex-direction: column;
@@ -52,34 +26,215 @@
   color: var(--wb-muted);
 }
 
-.disclosure {
+.head {
   display: flex;
-  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+}
+.head h1 {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 600;
+}
+.head > span {
+  color: var(--wb-muted);
+  font-size: 13px;
+}
+.head > button {
+  margin-left: auto;
+}
+
+.lobby {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+/* The stage: the story worked on last, its picture filling the whole card.
+   Dark in both themes, like a cinema. */
+.stage {
+  position: relative;
+  isolation: isolate;
+  display: flex;
   align-items: center;
-  gap: 4px 8px;
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--wb-border);
-  border-radius: 12px;
+  height: 420px;
+  padding: 32px 40px;
+  border-radius: 24px;
+  background: #14161c;
+  color: #fff;
+  text-decoration: none;
+  overflow: hidden;
+}
+.backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+.backdrop img {
+  /* An upright picture shows only a fifth of its height here: aim at the faces, just above the middle. */
+  object-position: 50% 45%;
+}
+/* Keeps the white text readable over a bright picture; the right side stays clear. */
+.stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, rgb(12 14 20 / 0.85), rgb(12 14 20 / 0.55) 40%, rgb(12 14 20 / 0) 75%);
+}
+.stageLoading::after {
+  content: none;
+}
+.stageText {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  min-width: 0;
+}
+.stageText > span:first-child,
+.stageText p {
+  margin: 0;
+  color: rgb(255 255 255 / 0.8);
+  font-size: 14px;
+}
+.stageText h2 {
+  display: -webkit-box;
+  max-width: 640px;
+  margin: 0;
+  /* Site-wide link hover colours must not reach the title. */
+  color: #fff;
+  font-size: clamp(26px, 3.2vw, 44px);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.stageText .stageButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 46px;
+  margin-top: 16px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #14161c;
+  font-size: 15px;
+  font-weight: 600;
+}
+.stageButton svg {
+  width: 17px;
+  height: 17px;
+}
+.stageEmpty .stageText {
+  align-items: center;
+  text-align: center;
+}
+.stageLoading {
   background: var(--wb-card-2);
-  color: var(--wb-text);
-  font-weight: 500;
-  text-align: left;
 }
-.disclosure svg {
-  width: 16px;
-  height: 16px;
-  transition: transform 0.15s;
+
+/* The wall: every other story as a poster. */
+.wall {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 24px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.disclosure svg[data-open="true"] {
-  transform: rotate(180deg);
+.poster {
+  display: block;
+  border-radius: 14px;
+  color: inherit;
+  text-decoration: none;
 }
-.disclosure small {
-  flex-basis: 100%;
-  padding-left: 24px;
+.posterArt {
+  position: relative;
+  aspect-ratio: 3 / 4;
+  margin-bottom: 10px;
+  border-radius: 14px;
+  background: var(--wb-card-2);
+  overflow: hidden;
+}
+.posterArt img {
+  transition: transform 0.3s ease;
+}
+.poster:hover .posterArt img {
+  transform: scale(1.04);
+}
+.posterBlank {
+  display: flex;
+  align-items: flex-end;
+  height: 100%;
+  padding: 16px;
+  background: linear-gradient(160deg, var(--wb-primary), #14161c 85%);
+  color: #fff;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.poster h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.poster p {
+  margin: 2px 0 0;
   color: var(--wb-muted);
   font-size: 12px;
-  font-weight: 400;
+}
+@media (max-width: 760px) {
+  .stage {
+    align-items: flex-end;
+    height: 360px;
+    padding: 20px;
+  }
+  .stage::after {
+    background: linear-gradient(0deg, rgb(12 14 20 / 0.9), rgb(12 14 20 / 0.5) 50%, rgb(12 14 20 / 0) 85%);
+  }
+  .wall {
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .posterArt img {
+    transition: none;
+  }
+}
+
+/* Create dialog. Only the fields scroll, so the title and the create button stay in view. */
+.createModal {
+  max-height: calc(100dvh - 32px);
+}
+.createModal > * {
+  flex: none;
+}
+.createModal > .createBody {
+  flex: 0 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  /* Room for the 1px ring of a selected option. */
+  margin: -2px;
+  padding: 2px;
+  overflow-y: auto;
+}
+.createBody > * {
+  flex: none;
 }
 
 /* Episode list */

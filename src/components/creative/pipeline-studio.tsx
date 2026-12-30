@@ -13,6 +13,7 @@ import { getPipelineProgress } from '@/lib/pipeline-progress';
 import { creativeApi, type Asset } from '@/lib/creative-api';
 import { visualStyles } from '@/lib/character-design';
 import { orderedRatios, QUICK_DURATIONS, rankModels, recommendDuration } from '@/lib/studio-recommend';
+import { useLivePoll } from '@/hooks/use-live-poll';
 import { PipelineCharacterPicker } from './pipeline-character-picker';
 import { CharacterVoicePicker } from '@/components/voice/character-voice-picker';
 import { NO_VOICE, characterVoiceLabel, voiceInputOf, type CharacterVoiceInput } from '@/lib/voice-api';
@@ -200,28 +201,19 @@ export function PipelineStudio() {
     setEditText('');
     setEditError('');
   }
-  useEffect(() => {
-    if (!id || !running) return;
-    let alive = true;
-    const timer = setInterval(() => {
-      pipelineApi
-        .get(id)
-        .then((value) => {
-          if (alive && selectedId.current === id) {
-            setJob(value);
-            setJobs((items) => items.map((item) => (item.id === value.id ? value : item)));
-            setPollError(false);
-          }
-        })
-        .catch(() => {
-          if (alive && selectedId.current === id) setPollError(true);
-        });
-    }, 3000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [id, running]);
+  const following = id && running ? id : null;
+  useLivePoll(following, 'video', 3000, async (signal) => {
+    if (!following) return;
+    try {
+      const value = await pipelineApi.get(following);
+      if (signal.aborted || selectedId.current !== following) return;
+      setJob(value);
+      setJobs((items) => items.map((item) => (item.id === value.id ? value : item)));
+      setPollError(false);
+    } catch {
+      if (!signal.aborted && selectedId.current === following) setPollError(true);
+    }
+  });
 
   // ── derived: model choices and what the chosen model allows ───────────────
   const locked = !!pending || !!pendingFinal || busy || uploading;

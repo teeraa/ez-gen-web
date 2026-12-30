@@ -8,6 +8,7 @@ import { overviewApi, type OverviewFailedItem, type OverviewFilm, type OverviewI
 import { fetchPointsBalance } from "@/lib/points-client";
 import { Thumb } from "@/components/ui/thumb";
 import w from "@/components/workbench/workbench.module.css";
+import { live } from "@/lib/live";
 import d from "./dashboard.module.css";
 
 const MENUS: Record<OverviewMenuKey, { label: string; href: string; icon: LucideIcon; unit: string }> = {
@@ -25,6 +26,7 @@ const RANGES: { key: OverviewPointsRange; label: string; caption: string; now: s
   { key: "year", label: "ปี", caption: "5 ปีล่าสุด", now: "ปีนี้", buckets: 5 },
 ];
 const REFRESH_MS = 10000;
+const LIVE_GAP_MS = 3000;
 const RECENT_MAX = 6;
 const nf = new Intl.NumberFormat("th-TH");
 const df = new Intl.DateTimeFormat("th-TH", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
@@ -73,9 +75,15 @@ export function Dashboard() {
   // Keep the numbers moving while something is being made.
   useEffect(() => {
     if (working === 0) return;
-    const timer = window.setInterval(() => { if (document.visibilityState === "visible") setReload((n) => n + 1); }, REFRESH_MS);
+    const timer = window.setInterval(() => { if (document.visibilityState === "visible" && !live.isLive()) setReload((n) => n + 1); }, REFRESH_MS);
     return () => window.clearInterval(timer);
   }, [working]);
+  // Several things change at once while a film is made: one reload for all of them.
+  useEffect(() => {
+    let timer: number | undefined;
+    const unlisten = live.listen(null, () => { timer ??= window.setTimeout(() => { timer = undefined; setReload((n) => n + 1); }, LIVE_GAP_MS); });
+    return () => { unlisten(); window.clearTimeout(timer); };
+  }, []);
 
   const groups: Record<FilmFilter, OverviewFilm[]> = {
     open: films.filter((f) => nextStep(f).tone !== "done"),
@@ -123,7 +131,7 @@ export function Dashboard() {
         {ORDER.map((k) => <MenuCell key={k} menuKey={k} menu={menus.find((m) => m.key === k)} />)}
       </section>
 
-      <Recent ready={!!data} failed={failed} onFailed={() => setShowFailed(true)} />
+      <Recent ready={!!data} made={made.reduce((n, m) => n + m.succeeded, 0)} failed={failed} onFailed={() => setShowFailed(true)} />
 
       {showFailed && <FailedModal count={failed} onClose={() => setShowFailed(false)} />}
     </div>
@@ -253,14 +261,14 @@ function Clip({ item }: { item: OverviewItem }) {
 }
 
 /** Loaded on its own after the numbers; its space is reserved, so nothing moves when it arrives. */
-function Recent({ ready, failed, onFailed }: { ready: boolean; failed: number; onFailed: () => void }) {
+function Recent({ ready, made, failed, onFailed }: { ready: boolean; /** Finished work: a new one may be a video. */ made: number; failed: number; onFailed: () => void }) {
   const [items, setItems] = useState<OverviewItem[] | null>(null);
   useEffect(() => {
     if (!ready) return;
     const controller = new AbortController();
     overviewApi.videos(RECENT_MAX, controller.signal).then(setItems, () => { if (!controller.signal.aborted) setItems([]); });
     return () => controller.abort();
-  }, [ready]);
+  }, [ready, made]);
 
   return (
     <section className={d.recent} aria-label="วิดีโอล่าสุด" aria-busy={!items}>
