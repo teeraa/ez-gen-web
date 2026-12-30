@@ -16,7 +16,7 @@ const CLOSED = 2;
 const REOPEN_MS = 30000;
 
 /** While events arrive, asking is only a safety net. */
-export const LIVE_BACKUP_MS = 15000;
+export const LIVE_BACKUP_MS = 60000;
 
 /**
  * One stream per tab for everything the studio shows (GET /events), open while someone listens and

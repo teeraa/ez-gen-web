@@ -36,7 +36,7 @@ test('a hidden tab holds no stream',()=>{
 test('polls fast without events and slowly with them, and loads on an event',async()=>{
  const {streams,timers,fire,poll}=setup();let calls=0;const stop=poll({topics:['video'],everyMs:3000,load:async()=>{calls++}});
  assert.equal(fire(),3000);await settle();assert.equal(calls,1);
- streams[0].fire('ready');await settle();assert.equal(calls,2);assert.deepEqual([...timers.values()].map(t=>t.ms),[15000]);
+ streams[0].fire('ready');await settle();assert.equal(calls,2);assert.deepEqual([...timers.values()].map(t=>t.ms),[60000]);
  streams[0].fire('change','{"topics":["film"]}');await settle();assert.equal(calls,2);
  streams[0].fire('change','{"topics":["video"]}');await settle();assert.equal(calls,3);
  streams[0].readyState=0;streams[0].fire('error');assert.deepEqual([...timers.values()].map(t=>t.ms),[3000]);

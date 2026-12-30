@@ -18,7 +18,7 @@ export interface RefreshOptions<T> {
   /** Whether the server reports changes by itself (lib/live.ts); polls then only as a backup. */
   live?: () => boolean;
 }
-const LIVE_BACKUP_MS = 15000;
+const LIVE_BACKUP_MS = 60000;
 const clock: RefreshClock = {
   now: () => Date.now(),
   setTimeout: (callback, delay) => setTimeout(callback, delay),

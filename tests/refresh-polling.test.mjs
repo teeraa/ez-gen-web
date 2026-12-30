@@ -53,7 +53,7 @@ test('far future expiry chunks native timer limits without refreshing before its
 test('while the server reports changes polling is only a backup, and a change asks at once if work is running',async()=>{
  const time=fakeClock();let calls=0,on=true,busy=true;
  const c=create({clock:time.clock,intervalMs:4000,live:()=>on,fetch:async()=>{calls++},onData:()=>({poll:busy})});
- await settle();assert.equal(calls,1);await time.advance(14999);assert.equal(calls,1);await time.advance(1);assert.equal(calls,2);
+ await settle();assert.equal(calls,1);await time.advance(59999);assert.equal(calls,1);await time.advance(1);assert.equal(calls,2);
  c.changed();await settle();assert.equal(calls,3);
  on=false;c.rearm();await time.advance(4000);assert.equal(calls,4);
  busy=false;await time.advance(4000);assert.equal(calls,5);c.changed();await settle();assert.equal(calls,5,'finished work is not asked about');c.dispose();
