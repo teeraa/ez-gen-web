@@ -18,6 +18,7 @@ const IDLE_MS = 30000;
 const LIVE_MS = 60000;
 // Editing a film also counts as a change; look at most this often.
 const GAP_MS = 3000;
+const LOST_MS = 5000;
 // Finished jobs this browser has already seen or cleared.
 const SEEN_KEY = "ezgen:jobs-seen";
 const CLEARED_KEY = "ezgen:jobs-cleared";
@@ -80,7 +81,7 @@ export function JobsMenu() {
   const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const next = await overviewApi.jobs(signal);
-      if (signal?.aborted) return false;
+      if (signal?.aborted) return "ended";
       // Ids of jobs that left the list are forgotten, so storage never grows.
       const here = new Set(next.items.map((job) => job.id));
       setSeen(readIds(SEEN_KEY).filter((id) => here.has(id)));
@@ -91,12 +92,12 @@ export function JobsMenu() {
       active.current = now;
       setData(next);
       setFailed(false);
-      return next.active > 0;
+      return next.active > 0 ? "busy" : next.items.length > 0 ? "ended" : "empty";
     } catch (cause) {
-      if (signal?.aborted) return false;
+      if (signal?.aborted) return "ended";
       if (cause instanceof OverviewApiError && (cause.status === 404 || cause.status === 405)) { setMissing(true); return null; }
       setFailed(true);
-      return false;
+      return "ended";
     }
   }, []);
 
@@ -111,9 +112,11 @@ export function JobsMenu() {
       looked = Date.now();
       controller?.abort();
       const mine = controller = new AbortController();
-      const busy = await load(mine.signal);
-      if (stopped || mine !== controller || busy === null) return;
-      timer = window.setTimeout(look, live.isLive() ? LIVE_MS : busy ? BUSY_MS : IDLE_MS);
+      const state = await load(mine.signal);
+      if (stopped || mine !== controller || state === null) return;
+      // Nothing in the list to keep right: the server says when there is.
+      if (state === "empty" && live.isLive()) return;
+      timer = window.setTimeout(look, live.isLive() ? LIVE_MS : state === "busy" ? BUSY_MS : IDLE_MS);
     };
     const soon = () => { void look(); };
     const changed = () => {
@@ -121,8 +124,13 @@ export function JobsMenu() {
       timer = window.setTimeout(look, Math.max(0, looked + GAP_MS - Date.now()));
     };
     const unlisten = live.listen(["film", "video", "editor"], changed);
-    // Events stopped: back to asking.
-    const unwatch = live.watch(() => { if (!live.isLive()) changed(); });
+    // Events stopped: back to asking. The stream is renewed every two minutes, which takes a moment
+    // and is not a stop.
+    let lost: number | undefined;
+    const unwatch = live.watch(() => {
+      window.clearTimeout(lost);
+      if (!live.isLive()) lost = window.setTimeout(changed, LOST_MS);
+    });
     void look();
     window.addEventListener("focus", soon);
     window.addEventListener(JOBS_CHANGED_EVENT, soon);
@@ -132,6 +140,7 @@ export function JobsMenu() {
       controller?.abort();
       unlisten();
       unwatch();
+      window.clearTimeout(lost);
       window.clearTimeout(timer);
       window.removeEventListener("focus", soon);
       window.removeEventListener(JOBS_CHANGED_EVENT, soon);
